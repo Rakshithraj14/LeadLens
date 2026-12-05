@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contactsFrom, emptyLead, isDuplicate, matchLeadType, merge, parseJSON, regionScore, safeCell, scoreFrom } from './lead'
+import { contactsFrom, emptyLead, isDuplicate, matchLeadType, merge, parseJSON, regionScore, scoreFrom } from './lead'
 import { DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, Profile } from './profile'
 import { scorePrompt } from './prompts'
 
@@ -83,14 +83,6 @@ describe('duplicates and merge', () => {
     expect(lower.company).toBe('X')
     expect(lower.notes).toBe('met at booth | Scanned again by Sam on 6 Dec')
     expect(merge(old, emptyLead({ temp: 'Unscored' }), '6 Dec').fit).toBe(80)
-  })
-})
-
-describe('safeCell', () => {
-  it('escapes formulas', () => {
-    expect(safeCell('=HYPERLINK("x")')).toBe('\'=HYPERLINK("x")')
-    expect(safeCell('+971 50')).toBe("'+971 50")
-    expect(safeCell(5)).toBe(5)
   })
 })
 

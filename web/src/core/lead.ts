@@ -193,9 +193,3 @@ export function merge(old: Lead, neu: Lead, when: string): Lead {
   return m
 }
 
-/** Stop the sheet from treating a value as a formula. */
-export function safeCell(v: unknown): string | number {
-  if (typeof v === 'number') return v
-  const s = String(v ?? '')
-  return /^[=+\-@]/.test(s) ? "'" + s : s
-}

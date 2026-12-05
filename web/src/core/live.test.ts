@@ -1,3 +1,4 @@
+/// <reference types="node" />
 /**
  * Live check against a real AI provider with real card photos.
  * Runs only with LIVE=1, a key in ../.env (API_KEY=...) and photos in ../sample/. Both are git-ignored.

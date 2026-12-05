@@ -19,7 +19,7 @@ export const PRESETS: Preset[] = [
   { id: 'openai', label: 'OpenAI (ChatGPT)', kind: 'openai', baseUrl: 'https://api.openai.com/v1', keyUrl: 'https://platform.openai.com/api-keys', needsKey: true,
     models: { extract: [], score: [] } },
   { id: 'gpunet', label: 'GPU.NET AI', kind: 'openai', baseUrl: 'https://ai.gpunet.dev/api/v1', keyUrl: 'https://ai.gpunet.dev', needsKey: true,
-    models: { extract: ['z.ai/glm-5.3-flash', 'z.ai/glm-5.3-flashx', 'z.ai/glm-5.3'], score: ['z.ai/glm-5.3', 'z.ai/glm-5.2', 'z.ai/glm-5.1', 'z.ai/glm-5.3-flash'] } },
+    models: { extract: ['z.ai/glm-5v-turbo', 'z.ai/glm-5.3-flashx', 'z.ai/glm-5.3-flash'], score: ['z.ai/glm-5.3', 'z.ai/glm-5.2', 'z.ai/glm-5.1', 'z.ai/glm-5.3-flash'] } },
   { id: 'gemini', label: 'Google Gemini', kind: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', keyUrl: 'https://aistudio.google.com/apikey', needsKey: true,
     models: { extract: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'], score: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'] } },
   { id: 'openrouter', label: 'OpenRouter', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', keyUrl: 'https://openrouter.ai/keys', needsKey: true, models: { extract: [], score: [] } },

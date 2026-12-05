@@ -4,7 +4,7 @@ import { readAndScore } from './pipeline'
 import { DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, Profile } from './profile'
 
 const profile = Profile.parse({ company: 'Acme', offer: 'x', idealCustomer: 'y', leadTypes: DEFAULT_LEAD_TYPES, criteria: DEFAULT_CRITERIA })
-const ai = AiSettings.parse({ provider: 'openai', apiKey: 'k', model: 'm' })
+const ai = AiSettings.parse({ preset: 'openai', apiKey: 'k', model: 'm' })
 const input = { id: 'S1', by: 'Sam', source: 'card' as const, image: { b64: 'x', mime: 'image/jpeg' }, photo: 'drive://p' }
 
 /** Fake provider: answers extract calls with `extract`, score calls with `score` (or a status code). */
@@ -40,5 +40,23 @@ describe('readAndScore', () => {
   it('throws NO_VISION so the caller can retry with OCR text', async () => {
     fake(400, {})
     await expect(readAndScore(profile, ai, input)).rejects.toThrow('NO_VISION')
+  })
+})
+
+describe('providers', () => {
+  it('uses each preset URL and the model fallback chain', async () => {
+    const urls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      urls.push(url)
+      return urls.length === 1 ? new Response('gone', { status: 404 }) : Response.json({ choices: [{ message: { content: 'hi' } }] })
+    }))
+    const { callAI } = await import('./ai')
+    const out = await callAI(AiSettings.parse({ preset: 'gpunet', apiKey: 'k' }), 'score', 'p')
+    expect(out).toBe('hi')
+    expect(urls).toEqual(['https://ai.gpunet.dev/api/v1/chat/completions', 'https://ai.gpunet.dev/api/v1/chat/completions'])
+  })
+  it('lets Ollama run without a key but needs a model', async () => {
+    const { callAI } = await import('./ai')
+    await expect(callAI(AiSettings.parse({ preset: 'ollama' }), 'score', 'p')).rejects.toThrow('NO_MODEL')
   })
 })

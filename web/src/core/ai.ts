@@ -1,18 +1,51 @@
 import { z } from 'zod'
 
+/** API shapes LeadLens speaks. Almost every provider offers the OpenAI-compatible one. */
+export type Kind = 'openai' | 'anthropic' | 'gemini'
+
+export interface Preset {
+  id: string
+  label: string
+  kind: Kind
+  baseUrl: string
+  keyUrl: string // where the user gets a key
+  needsKey: boolean
+  models: { extract: string[]; score: string[] } // tried in order; empty = the user picks from the provider's list
+}
+
+export const PRESETS: Preset[] = [
+  { id: 'anthropic', label: 'Claude (Anthropic)', kind: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', keyUrl: 'https://console.anthropic.com/settings/keys', needsKey: true,
+    models: { extract: ['claude-sonnet-5-5'], score: ['claude-sonnet-5-5'] } },
+  { id: 'openai', label: 'OpenAI (ChatGPT)', kind: 'openai', baseUrl: 'https://api.openai.com/v1', keyUrl: 'https://platform.openai.com/api-keys', needsKey: true,
+    models: { extract: [], score: [] } },
+  { id: 'gpunet', label: 'GPU.NET AI', kind: 'openai', baseUrl: 'https://ai.gpunet.dev/api/v1', keyUrl: 'https://ai.gpunet.dev', needsKey: true,
+    models: { extract: ['z.ai/glm-5.3-flash', 'z.ai/glm-5.3-flashx', 'z.ai/glm-5.3'], score: ['z.ai/glm-5.3', 'z.ai/glm-5.2', 'z.ai/glm-5.1', 'z.ai/glm-5.3-flash'] } },
+  { id: 'gemini', label: 'Google Gemini', kind: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', keyUrl: 'https://aistudio.google.com/apikey', needsKey: true,
+    models: { extract: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'], score: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'] } },
+  { id: 'openrouter', label: 'OpenRouter', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', keyUrl: 'https://openrouter.ai/keys', needsKey: true, models: { extract: [], score: [] } },
+  { id: 'groq', label: 'Groq', kind: 'openai', baseUrl: 'https://api.groq.com/openai/v1', keyUrl: 'https://console.groq.com/keys', needsKey: true, models: { extract: [], score: [] } },
+  { id: 'mistral', label: 'Mistral', kind: 'openai', baseUrl: 'https://api.mistral.ai/v1', keyUrl: 'https://console.mistral.ai/api-keys', needsKey: true, models: { extract: [], score: [] } },
+  { id: 'deepseek', label: 'DeepSeek', kind: 'openai', baseUrl: 'https://api.deepseek.com/v1', keyUrl: 'https://platform.deepseek.com/api_keys', needsKey: true, models: { extract: [], score: [] } },
+  { id: 'xai', label: 'xAI (Grok)', kind: 'openai', baseUrl: 'https://api.x.ai/v1', keyUrl: 'https://console.x.ai', needsKey: true, models: { extract: [], score: [] } },
+  { id: 'together', label: 'Together AI', kind: 'openai', baseUrl: 'https://api.together.xyz/v1', keyUrl: 'https://api.together.ai/settings/api-keys', needsKey: true, models: { extract: [], score: [] } },
+  { id: 'ollama', label: 'Ollama (on this computer)', kind: 'openai', baseUrl: 'http://localhost:11434/v1', keyUrl: 'https://ollama.com', needsKey: false, models: { extract: [], score: [] } },
+  { id: 'custom', label: 'Other OpenAI-compatible API', kind: 'openai', baseUrl: '', keyUrl: '', needsKey: false, models: { extract: [], score: [] } },
+]
+export const presetOf = (id: string) => PRESETS.find((p) => p.id === id) ?? PRESETS[PRESETS.length - 1]
+
 export const AiSettings = z.object({
-  provider: z.enum(['openai', 'anthropic', 'gemini']),
-  apiKey: z.string().min(1),
-  baseUrl: z.string().url().default('https://api.openai.com/v1'), // OpenAI-compatible only
-  model: z.string().default(''), // reads photos; empty = provider default
-  scoreModel: z.string().default(''), // judges fit; empty = same as model
-  vision: z.boolean().default(true), // false = the device sends OCR text instead of the photo
+  preset: z.string().default('anthropic'),
+  apiKey: z.string().default(''),
+  baseUrl: z.string().default(''), // empty = the preset's URL
+  model: z.string().default(''), // reads photos; empty = preset default
+  scoreModel: z.string().default(''), // judges fit; empty = same as model, then preset default
+  vision: z.boolean().default(true), // false = the model cannot see images
 })
 export type AiSettings = z.infer<typeof AiSettings>
 export type Task = 'extract' | 'score'
 export interface Image { b64: string; mime: string }
 
-export type AiErrorCode = 'NO_KEY' | 'AUTH' | 'NO_VISION' | 'RATE' | 'NETWORK' | 'HTTP' | 'EMPTY'
+export type AiErrorCode = 'NO_KEY' | 'NO_MODEL' | 'AUTH' | 'NO_VISION' | 'RATE' | 'NETWORK' | 'HTTP' | 'EMPTY'
 export class AiError extends Error {
   code: AiErrorCode
   constructor(code: AiErrorCode, detail = '') {
@@ -21,55 +54,56 @@ export class AiError extends Error {
   }
 }
 
-const DEFAULTS = {
-  anthropic: ['claude-sonnet-5-5'],
-  gemini: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
-  openai: [] as string[],
-}
+const kindOf = (s: AiSettings) => presetOf(s.preset).kind
+const baseOf = (s: AiSettings) => (s.baseUrl || presetOf(s.preset).baseUrl).replace(/\/+$/, '')
 
 function models(s: AiSettings, task: Task) {
   const own = task === 'score' ? s.scoreModel || s.model : s.model
-  return [...new Set([own, ...DEFAULTS[s.provider]].filter(Boolean))]
+  return [...new Set([own, ...presetOf(s.preset).models[task]].filter(Boolean))]
+}
+
+function headers(s: AiSettings): Record<string, string> {
+  const k = kindOf(s)
+  if (k === 'anthropic') return { 'x-api-key': s.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }
+  if (k === 'gemini') return { 'x-goog-api-key': s.apiKey }
+  return s.apiKey ? { authorization: 'Bearer ' + s.apiKey } : {}
 }
 
 function request(s: AiSettings, model: string, task: Task, prompt: string, img?: Image): [string, RequestInit] {
-  const json = { 'content-type': 'application/json' }
-  if (s.provider === 'openai') {
-    const content = img ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:${img.mime};base64,${img.b64}` } }] : prompt
-    return [s.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
-      method: 'POST', headers: { ...json, authorization: 'Bearer ' + s.apiKey },
-      body: JSON.stringify({ model, temperature: task === 'score' ? 0.1 : 0.2, max_tokens: task === 'score' ? 4000 : 2500, messages: [{ role: 'user', content }] }),
-    }]
-  }
-  if (s.provider === 'anthropic') {
+  const h = { 'content-type': 'application/json', ...headers(s) }
+  const max = task === 'score' ? 4000 : 2500
+  const k = kindOf(s)
+  if (k === 'anthropic') {
     const content = [...(img ? [{ type: 'image', source: { type: 'base64', media_type: img.mime, data: img.b64 } }] : []), { type: 'text', text: prompt }]
-    return ['https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { ...json, 'x-api-key': s.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({ model, max_tokens: task === 'score' ? 4000 : 2500, messages: [{ role: 'user', content }] }),
+    return [baseOf(s) + '/messages', { method: 'POST', headers: h, body: JSON.stringify({ model, max_tokens: max, messages: [{ role: 'user', content }] }) }]
+  }
+  if (k === 'gemini') {
+    const parts = [...(img ? [{ inline_data: { mime_type: img.mime, data: img.b64 } }] : []), { text: prompt }]
+    return [`${baseOf(s)}/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST', headers: h,
+      body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }),
     }]
   }
-  const parts = [...(img ? [{ inline_data: { mime_type: img.mime, data: img.b64 } }] : []), { text: prompt }]
-  return [`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST', headers: { ...json, 'x-goog-api-key': s.apiKey },
-    body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }),
+  const content = img ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:${img.mime};base64,${img.b64}` } }] : prompt
+  return [baseOf(s) + '/chat/completions', {
+    method: 'POST', headers: h,
+    body: JSON.stringify({ model, temperature: task === 'score' ? 0.1 : 0.2, max_tokens: max, messages: [{ role: 'user', content }] }),
   }]
 }
 
-function text(s: AiSettings, j: any): string {
-  if (s.provider === 'openai') {
-    const c = j?.choices?.[0]?.message?.content
-    return Array.isArray(c) ? c.map((x: any) => x.text ?? '').join('') : String(c ?? '')
-  }
-  if (s.provider === 'anthropic') return (j?.content ?? []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('')
-  return (j?.candidates?.[0]?.content?.parts ?? []).filter((x: any) => !x.thought).map((x: any) => x.text ?? '').join('')
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function text(k: Kind, j: any): string {
+  if (k === 'anthropic') return (j?.content ?? []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('')
+  if (k === 'gemini') return (j?.candidates?.[0]?.content?.parts ?? []).filter((x: any) => !x.thought).map((x: any) => x.text ?? '').join('')
+  const c = j?.choices?.[0]?.message?.content
+  return Array.isArray(c) ? c.map((x: any) => x.text ?? '').join('') : String(c ?? '')
 }
 
-/** Call the user's provider, falling back to the next model when one is missing or rate-limited. */
+/** Call the user's provider, falling back to the next model when one is missing, rate-limited or down. */
 export async function callAI(s: AiSettings, task: Task, prompt: string, img?: Image, signal?: AbortSignal): Promise<string> {
-  if (!s.apiKey) throw new AiError('NO_KEY')
+  if (presetOf(s.preset).needsKey && !s.apiKey) throw new AiError('NO_KEY')
   const list = models(s, task)
-  if (!list.length) throw new AiError('HTTP', 'no model set')
+  if (!list.length) throw new AiError('NO_MODEL')
   let last: AiError = new AiError('EMPTY')
   for (const model of list) {
     let res: Response
@@ -78,11 +112,12 @@ export async function callAI(s: AiSettings, task: Task, prompt: string, img?: Im
       res = await fetch(url, { ...init, signal })
     } catch (e) {
       if (signal?.aborted) throw e
+      // A blocked browser request (CORS) also lands here.
       last = new AiError('NETWORK', String(e))
       continue
     }
     if (res.ok) {
-      const out = text(s, await res.json()).replace(/<think>[\s\S]*?<\/think>/g, '').trim()
+      const out = text(kindOf(s), await res.json()).replace(/<think>[\s\S]*?<\/think>/g, '').trim()
       if (out) return out
       last = new AiError('EMPTY', model)
       continue
@@ -96,9 +131,23 @@ export async function callAI(s: AiSettings, task: Task, prompt: string, img?: Im
   throw last
 }
 
+/** The models this key can use, straight from the provider, so new models appear without an app update. */
+export async function listModels(s: AiSettings): Promise<string[]> {
+  const k = kindOf(s)
+  const res = await fetch(baseOf(s) + '/models' + (k === 'gemini' ? '?pageSize=200' : ''), { headers: headers(s) })
+  if (res.status === 401 || res.status === 403) throw new AiError('AUTH')
+  if (!res.ok) throw new AiError('HTTP', String(res.status))
+  const j: any = await res.json()
+  const ids: string[] = k === 'gemini'
+    ? (j.models ?? []).filter((m: any) => (m.supportedGenerationMethods ?? []).includes('generateContent')).map((m: any) => String(m.name).replace(/^models\//, ''))
+    : (j.data ?? j.models ?? []).map((m: any) => String(m.id ?? m.name))
+  return [...new Set(ids)].sort()
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
 const RED_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAS0lEQVR42u3PQQkAAAgAsetfWiP4FgYrsKZeS0BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEDgsqnc8OJg6Ln3AAAAAElFTkSuQmCC'
 
-/** Onboarding check: does the key work, and can the model see images (shown a plain red square)? */
+/** Setup check: does the key work, and can the model see images (shown a plain red square)? */
 export async function checkAI(s: AiSettings): Promise<{ vision: boolean }> {
   await callAI(s, 'score', 'Reply with only this JSON: {"ok":true}')
   try {
@@ -107,5 +156,19 @@ export async function checkAI(s: AiSettings): Promise<{ vision: boolean }> {
   } catch (e) {
     if (e instanceof AiError && e.code === 'AUTH') throw e
     return { vision: false }
+  }
+}
+
+/** Plain-language message for each failure, shown in the app. */
+export function aiErrorText(e: unknown): string {
+  const code = e instanceof AiError ? e.code : ''
+  switch (code) {
+    case 'NO_KEY': return 'Add your AI key in Settings.'
+    case 'NO_MODEL': return 'Choose a model in Settings.'
+    case 'AUTH': return 'Your AI provider rejected the key. Check it in Settings.'
+    case 'NO_VISION': return 'This model cannot read photos. Choose a model with vision in Settings.'
+    case 'RATE': return 'Your AI provider is rate-limiting requests. Try again in a minute.'
+    case 'NETWORK': return 'Could not reach your AI provider. Check your connection, or the provider may block requests from browsers.'
+    default: return e instanceof Error ? e.message : 'Something went wrong.'
   }
 }

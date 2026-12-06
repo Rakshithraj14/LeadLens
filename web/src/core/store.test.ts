@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { emptyLead } from './lead'
 import { LinkStore, connectorScript, parseLink } from './link'
 import { DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, Profile } from './profile'
-import { COLUMNS, fromRow, toCsv, toRow } from './store'
+import { COLUMNS, fromRow, peopleFrom, toCsv, toRow } from './store'
 
 const profile = Profile.parse({ company: 'A', offer: 'x', idealCustomer: 'y', leadTypes: DEFAULT_LEAD_TYPES, criteria: DEFAULT_CRITERIA })
 
@@ -90,4 +90,15 @@ it('exports CSV that keeps phone numbers and defuses formulas', () => {
   expect(csv).toContain(`"'=HYPERLINK(""x"")"`)
   expect(csv).toContain(',+971 50 123,')
   expect(csv).toContain('"a, ""b"""')
+})
+
+it('lists who a sheet is shared with, owner first', () => {
+  expect(peopleFrom([
+    { id: '1', type: 'user', role: 'writer', displayName: 'Asha', emailAddress: 'asha@x.com' },
+    { id: '2', type: 'user', role: 'reader', emailAddress: 'new@x.com' },
+    { id: '3', type: 'user', role: 'owner', displayName: 'Zed', emailAddress: 'zed@x.com' },
+    { id: '4', type: 'user', role: 'writer', displayName: 'Gone', deleted: true },
+    { id: '5', type: 'anyone', role: 'reader' },
+  ]).map((p) => `${p.name}: ${p.role}`)).toEqual(['Zed: Owner', 'Anyone with the link: Can view', 'Asha: Can edit', 'new@x.com: Can view'])
+  expect(peopleFrom(undefined)).toEqual([])
 })

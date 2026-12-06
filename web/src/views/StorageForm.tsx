@@ -1,10 +1,11 @@
 import { ArrowSquareOutIcon, CheckIcon, CopyIcon, DeviceMobileIcon, EnvelopeSimpleIcon, GoogleLogoIcon, TableIcon } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { invite } from '../app/ctx'
-import { HOST_CLIENT_ID } from '../core/google'
+import { HOST_CLIENT_ID, signedIn } from '../core/google'
 import { connectorScript, inviteUrl, newKey, parseLink } from '../core/link'
 import { gmailLink, inviteMail, mailTo, mailtoLink } from '../core/mail'
 import type { StorageChoice } from '../core/storage'
+import type { GoogleStore, Person } from '../core/store'
 import { Button, Field, LinkButton, Notice, Segmented } from '../ui/kit'
 
 type Kind = StorageChoice['kind']
@@ -33,7 +34,7 @@ const Out = ({ href, children }: { href: string; children: string }) => (
   <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-bold text-ink underline decoration-accent underline-offset-4">{children} <ArrowSquareOutIcon size={14} /></a>
 )
 
-interface Team { company: string; me: string; sheetUrl: string }
+interface Team { company: string; me: string; email: string; sheetUrl: string; google?: GoogleStore }
 
 /** Write the invite for the user to send from their own email. */
 function Invite({ link, team }: { link: string; team: Team }) {
@@ -55,6 +56,40 @@ function Invite({ link, team }: { link: string; team: Team }) {
       </div>
       <p className="text-sm text-ink-3">Anyone with this link can read and change your leads. Invite only people you trust.</p>
     </section>
+  )
+}
+
+/** Who can open the Google sheet. Checked again when the user comes back from sharing it in another tab. */
+function People({ store, email }: { store: GoogleStore; email: string }) {
+  const [people, setPeople] = useState<Person[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const load = useCallback(() => store.people().then((p) => { setPeople(p); setFailed(false) }, () => setFailed(true)), [store])
+  useEffect(() => {
+    void load()
+    const back = () => { if (signedIn()) void load() } // an expired sign-in would open a Google window by itself
+    window.addEventListener('focus', back)
+    return () => window.removeEventListener('focus', back)
+  }, [load])
+  return (
+    <div className="mt-2 border-t border-line pt-4">
+      <h5 className="text-sm font-bold">People with access</h5>
+      {people && (
+        <ul className="divide-y divide-line">
+          {people.map((p) => (
+            <li key={p.id} className="flex items-center justify-between gap-4 py-3">
+              <span className="min-w-0">
+                <span className="block truncate font-bold">{p.name}{!!email && p.email.toLowerCase() === email.toLowerCase() && ' (you)'}</span>
+                {p.email && p.email !== p.name && <span className="block truncate text-sm text-ink-2">{p.email}</span>}
+              </span>
+              <span className="shrink-0 text-sm text-ink-2">{p.role}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {people?.length === 1 && <p className="text-sm text-ink-2">Nobody else yet. People you share the sheet with appear here.</p>}
+      {!people && !failed && <div className="mt-3 h-12 animate-pulse rounded-lg bg-sunken" role="status" aria-label="Loading people" />}
+      {failed && <div className="mt-3"><Notice tone="error" action={<button type="button" className="font-bold underline underline-offset-4" onClick={() => void load()}>Try again</button>}>Could not load who has access.</Notice></div>}
+    </div>
   )
 }
 
@@ -88,7 +123,7 @@ export function StorageForm({ current, onConnect, team, locked }: { current?: St
   const off = busy || !!locked
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <Segmented label="Where leads are saved" value={kind} onChange={(k) => { setKind(k); setMsg(null) }} options={options.filter((o) => current || o.value !== 'device')} />
 
       {kind === 'device' && (
@@ -128,7 +163,7 @@ export function StorageForm({ current, onConnect, team, locked }: { current?: St
       )}
 
       {kind === 'google' && (
-        <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void connect({ kind: 'google', clientId: clientId.trim() }) }}>
+        <form className="grid grid-cols-1 gap-4" onSubmit={(e) => { e.preventDefault(); void connect({ kind: 'google', clientId: clientId.trim() }) }}>
           <p className="text-ink-2">Sign in and LeadLens creates the sheet and photo folder for you. It can only see files it creates.</p>
           {!HOST_CLIENT_ID && (
             <div>
@@ -140,10 +175,11 @@ export function StorageForm({ current, onConnect, team, locked }: { current?: St
           {current?.kind === 'google' ? <p className="flex items-center gap-2 font-bold text-ok"><CheckIcon size={18} weight="bold" /> Signed in</p>
             : <div><Button type="submit" busy={busy} disabled={off || !/\.apps\.googleusercontent\.com$/.test(clientId.trim())} icon={<GoogleLogoIcon size={20} weight="bold" />}>Sign in with Google</Button></div>}
           {current?.kind === 'google' && team?.sheetUrl && (
-            <section className="grid gap-2 rounded-xl border border-line bg-surface p-4" aria-labelledby="share-title">
+            <section className="grid grid-cols-1 gap-2 rounded-xl border border-line bg-surface p-4" aria-labelledby="share-title">
               <h4 id="share-title" className="font-bold">Invite a teammate</h4>
               <p className="text-sm text-ink-2">Open the sheet, press Share and enter their email. They can then see and edit the leads in Google Sheets. To let them scan into the same list from LeadLens, use Sheet link instead.</p>
               <p className="text-sm"><Out href={team.sheetUrl}>Open the sheet</Out></p>
+              {team.google && <People store={team.google} email={team.email} />}
             </section>
           )}
         </form>

@@ -47,7 +47,7 @@ LeadLens does not send anything. It opens the draft in Gmail, your mail app or W
 
 With a **Sheet link** connected, go to **Settings > General**, enter a teammate's email and send the invite from your own email. Its link opens LeadLens with your sheet filled in, and they tap **Connect sheet**. Each person adds their own AI key. LeadLens must be published at an address they can open.
 
-With **Google sign-in**, use Share in Google Sheets. Teammates can see and edit the leads there, but cannot scan into that sheet from LeadLens yet.
+With **Google sign-in**, use Share in Google Sheets. Everyone with access is listed in **Settings > General**. Teammates can see and edit the leads there, but cannot scan into that sheet from LeadLens yet.
 
 ## AI providers
 

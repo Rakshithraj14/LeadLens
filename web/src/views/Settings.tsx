@@ -3,7 +3,7 @@ import { motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { applyTheme, invite, savedName, savedTheme, useApp, type Theme } from '../app/ctx'
 import { mailError } from '../core/mail'
-import { toCsv } from '../core/store'
+import { GoogleStore, toCsv } from '../core/store'
 import { Button, Field, Notice, Segmented } from '../ui/kit'
 import { AiForm, CompanyForm, CriteriaEditor, MailForm, buildProfile, companyDraft, companyErrors } from './forms'
 import { StorageForm } from './StorageForm'
@@ -18,7 +18,7 @@ const SECTIONS: { id: Section; label: string; Icon: Icon; title: string; body: s
 ]
 
 const Block = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section className="grid gap-4"><h3 className="font-display text-lg font-extrabold">{title}</h3>{children}</section>
+  <section className="grid grid-cols-1 gap-4"><h3 className="font-display text-lg font-extrabold">{title}</h3>{children}</section>
 )
 
 function General() {
@@ -36,11 +36,11 @@ function General() {
   }
 
   return (
-    <div className="grid gap-12">
+    <div className="grid grid-cols-1 gap-12">
       <Block title="Where leads are saved">
         {demo
           ? <Notice action={<button className="font-bold underline underline-offset-4" onClick={leaveDemo}>Leave demo</button>}>The demo saves nothing. Leave it to choose where your leads go.</Notice>
-          : <StorageForm current={choice} onConnect={connect} team={{ company: profile.company, me, sheetUrl: store.url }} locked={scanning ? 'A scan is still being saved. You can switch when it finishes.' : undefined} />}
+          : <StorageForm current={choice} onConnect={connect} team={{ company: profile.company, me, email: user.email, sheetUrl: store.url, google: store instanceof GoogleStore ? store : undefined }} locked={scanning ? 'A scan is still being saved. You can switch when it finishes.' : undefined} />}
       </Block>
       <Block title="Export">
         <div className="flex flex-wrap items-center gap-4">

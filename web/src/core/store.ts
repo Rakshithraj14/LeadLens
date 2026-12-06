@@ -163,6 +163,19 @@ export abstract class RowStore implements LeadStore {
   }
 }
 
+export interface Person { id: string; name: string; email: string; role: string }
+const ROLES: Record<string, string> = { owner: 'Owner', writer: 'Can edit', commenter: 'Can comment', reader: 'Can view' }
+
+/** Who a Drive file is shared with, owner first. Google gives no name for some invited addresses. */
+export function peopleFrom(permissions: any[] = []): Person[] {
+  return permissions.filter((p) => !p.deleted).map((p) => ({
+    id: String(p.id),
+    name: p.type === 'anyone' ? 'Anyone with the link' : p.type === 'domain' ? `Everyone at ${p.displayName || p.domain}` : p.displayName || p.emailAddress || 'Unknown person',
+    email: p.emailAddress ?? '',
+    role: ROLES[p.role] ?? 'Has access',
+  })).sort((a, b) => Number(b.role === 'Owner') - Number(a.role === 'Owner') || a.name.localeCompare(b.name))
+}
+
 /** Google sign-in: talks to the Sheets and Drive APIs with the user's own token. */
 export class GoogleStore extends RowStore {
   private sheet: Sheet | null = null
@@ -241,6 +254,12 @@ export class GoogleStore extends RowStore {
       method: 'POST',
       body: JSON.stringify({ requests: [{ deleteDimension: { range: { sheetId: this.s.leadsTab, dimension: 'ROWS', startIndex: row - 1, endIndex: row } } }] }),
     })
+  }
+
+  /** Everyone the sheet is shared with, read from Google so it matches the Share window. */
+  async people(): Promise<Person[]> {
+    const fields = encodeURIComponent('permissions(id,type,role,displayName,emailAddress,domain,deleted)')
+    return peopleFrom((await (await gfetch(`${DRIVE}/${this.s.id}/permissions?pageSize=100&fields=${fields}`)).json()).permissions)
   }
 
   /** Upload a photo to the LeadLens folder; reuses the file if this scan id was uploaded before. */

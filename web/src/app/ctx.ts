@@ -1,0 +1,60 @@
+import { createContext, useContext } from 'react'
+import type { AiSettings } from '../core/ai'
+import type { Lead, Source } from '../core/lead'
+import type { Profile } from '../core/profile'
+import type { LeadStore } from '../core/store'
+
+export type JobStatus = 'saving' | 'reading' | 'scoring' | 'filing' | 'done' | 'failed'
+export interface Job { id: string; thumb: string; source: Source; status: JobStatus; startedAt: number; leads?: Lead[]; error?: string }
+export interface User { name: string; email: string; picture: string }
+export type Tab = 'scan' | 'leads' | 'settings'
+
+export interface App {
+  demo: boolean
+  user: User
+  store: LeadStore
+  profile: Profile
+  saveProfile(p: Profile): Promise<void>
+  ai: AiSettings
+  setAi(a: AiSettings): void
+  leads: Lead[]
+  loading: boolean
+  refresh(): Promise<void>
+  jobs: Job[]
+  scan(file: File, source: Source): void
+  retry(jobId: string): void
+  dismiss(jobId: string): void
+  open: string | null
+  setOpen(id: string | null): void
+  saveLead(l: Lead): Promise<void>
+  deleteLead(id: string): Promise<void>
+  rescore(l: Lead): Promise<Lead>
+  tab: Tab
+  setTab(t: Tab): void
+  signOut(): void
+}
+
+export const AppCtx = createContext<App | null>(null)
+export function useApp() {
+  const a = useContext(AppCtx)
+  if (!a) throw new Error('useApp outside provider')
+  return a
+}
+
+const AI_KEY = 'leadlens.ai'
+export function loadAi(): unknown {
+  try { return JSON.parse(localStorage.getItem(AI_KEY) ?? 'null') } catch { return null }
+}
+export function storeAi(a: AiSettings) {
+  try { localStorage.setItem(AI_KEY, JSON.stringify(a)) } catch { /* private mode: kept for this session only */ }
+}
+
+export type Theme = 'system' | 'light' | 'dark'
+export function applyTheme(t: Theme) {
+  if (t === 'system') delete document.documentElement.dataset.theme
+  else document.documentElement.dataset.theme = t
+  try { localStorage.setItem('leadlens.theme', t) } catch { /* ignore */ }
+}
+export function savedTheme(): Theme {
+  try { return (localStorage.getItem('leadlens.theme') as Theme) || 'system' } catch { return 'system' }
+}

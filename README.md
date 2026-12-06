@@ -64,6 +64,21 @@ With **Google sign-in**, use Share in Google Sheets. Everyone with access is lis
 
 Claude, OpenAI, GPU.NET AI, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Together, Ollama, or any OpenAI-compatible API. A model that accepts images reads cards best. For one that does not, LeadLens reads the text on your device (about 7 MB, loaded when first needed) and sends that instead. This works for Latin letters only, and is less accurate on busy or blurred photos. Keys are stored in the browser on your device and sent only to the provider you pick.
 
+## Put it online
+
+LeadLens is only static files, so any static host works. For Cloudflare, the settings are in [wrangler.jsonc](web/wrangler.jsonc):
+
+```bash
+cd web
+npm run build
+npx wrangler dev      # try the build locally
+npx wrangler deploy   # publish it
+```
+
+To publish on every push instead, connect the repository in Cloudflare under **Workers & Pages**. Name the Worker `leadlens`, and set the root directory to `web`, the build command to `npm run build` and the deploy command to `npx wrangler deploy`. Choose the branch that has the app as the production branch.
+
+If you use Google sign-in, add the published address to your client ID's authorized JavaScript origins. To build in a client ID, set `VITE_GOOGLE_CLIENT_ID` as a build variable.
+
 ## Tests
 
 ```bash

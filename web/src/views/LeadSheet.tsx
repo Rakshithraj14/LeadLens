@@ -7,18 +7,18 @@ import { devicePhoto, onDevice } from '../core/device'
 import { waLink, type Lead } from '../core/lead'
 import { fillMail, pickMail, templates, type Channel, type MailKind } from '../core/mail'
 import type { Template } from '../core/profile'
+import { findSite, searchUrl, siteUrl } from '../core/site'
 import { fmtDate } from '../core/store'
 import { Button, Field, FitRing, Notice, TEMP_VAR, TempBadge, ago, since } from '../ui/kit'
 import { MailDraft } from './MailDraft'
 
-const href = (u: string) => (/^https?:\/\//i.test(u) ? u : 'https://' + u)
-
 function Action({ href: h = '', onClick, icon, label }: { href?: string; onClick?: () => void; icon: ReactNode; label: string }) {
   const cls = 'flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-1 rounded-xl bg-sunken px-2 text-xs font-bold text-ink-2 hover:text-ink'
-  if (onClick) return <button onClick={onClick} className={cls}>{icon}{label}</button>
+  if (onClick && !h) return <button onClick={onClick} className={cls}>{icon}{label}</button>
   if (!h) return null
   return (
-    <a href={h} target={/^http/.test(h) ? '_blank' : undefined} rel="noreferrer" className={cls}>
+    <a href={h} target={/^http/.test(h) ? '_blank' : undefined} rel="noreferrer" className={cls}
+      onClick={onClick && ((e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onClick() })}>
       {icon}{label}
     </a>
   )
@@ -54,6 +54,7 @@ function Sheet({ lead }: { lead: Lead }) {
   const [drafts, setDrafts] = useState<Partial<Record<Channel, Record<MailKind, Template>>>>({})
   const [unsent, setUnsent] = useState<Channel[]>([]) // changed by the user and not used yet
   const [why, setWhy] = useState(false)
+  const [site, setSite] = useState<{ for: string; url: string; result: 'checking' | 'ok' | 'other' | 'unsure' } | null>(null)
   const typeId = useId()
   const photo = usePhoto(d.photo)
   const closeBtn = useRef<HTMLButtonElement>(null)
@@ -71,6 +72,14 @@ function Sheet({ lead }: { lead: Lead }) {
     if (!unsent.includes(c)) setDrafts({ ...drafts, [c]: { thanks: fillMail(t.thanks, d, profile, me), strong: fillMail(t.strong, d, profile, me) } })
     setVersion(version ?? pickMail(d, profile.mail))
     setWriting(c)
+  }
+  async function visit() {
+    const website = d.website
+    if (site?.for === website && site.result === 'checking') return
+    setSite({ for: website, url: '', result: 'checking' })
+    const found = await findSite(website)
+    setSite({ for: website, ...found })
+    if (found.result !== 'unsure') window.open(found.url, '_blank', 'noopener,noreferrer')
   }
   const used = (c: Channel) => setUnsent((u) => u.filter((x) => x !== c))
   /** Remember when this lead was contacted. This also keeps a corrected address or number. */
@@ -165,10 +174,22 @@ function Sheet({ lead }: { lead: Lead }) {
               <Action href={phone ? 'tel:' + phone.replace(/[^\d+]/g, '') : ''} icon={<PhoneIcon size={22} />} label="Call" />
               <Action onClick={waLink(d.phone) ? () => write('chat') : undefined} icon={<WhatsappLogoIcon size={22} />} label="WhatsApp" />
               <Action onClick={d.name || d.company || d.email ? () => write('mail') : undefined} icon={<EnvelopeSimpleIcon size={22} />} label="Email" />
-              <Action href={d.website ? href(d.website) : ''} icon={<GlobeIcon size={22} />} label="Website" />
-              <Action href={d.linkedin ? href(d.linkedin) : ''} icon={<LinkedinLogoIcon size={22} />} label="LinkedIn" />
+              <Action href={d.website ? siteUrl(d.website) : ''} onClick={visit} icon={<GlobeIcon size={22} />} label={site?.for === d.website && site.result === 'checking' ? 'Checking' : 'Website'} />
+              <Action href={d.linkedin ? siteUrl(d.linkedin) : ''} icon={<LinkedinLogoIcon size={22} />} label="LinkedIn" />
             </div>
 
+            {site?.for === d.website && site.result === 'other' && (
+              <Notice>The saved address did not answer, so LeadLens opened <a className="font-bold underline underline-offset-4" href={site.url} target="_blank" rel="noreferrer">{new URL(site.url).hostname}</a> instead.</Notice>
+            )}
+            {site?.for === d.website && site.result === 'unsure' && (
+              <Notice tone="error">
+                This website could not be reached. The address may be old.
+                <span className="mt-1 flex flex-wrap gap-x-5">
+                  <a className="inline-flex min-h-11 items-center font-bold underline underline-offset-4" href={searchUrl(d.company, d.website)} target="_blank" rel="noreferrer">Search on Google</a>
+                  <a className="inline-flex min-h-11 items-center font-bold underline underline-offset-4" href={site.url} target="_blank" rel="noreferrer">Open anyway</a>
+                </span>
+              </Notice>
+            )}
             {(d.emailed || d.messaged) && (
               <p className="-mt-3 text-left text-sm text-ink-3">{[d.emailed && `Emailed ${since(d.emailed)}`, d.messaged && `Messaged ${since(d.messaged)}`].filter(Boolean).join(', ')}.</p>
             )}

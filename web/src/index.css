@@ -1,1 +1,114 @@
 @import "tailwindcss";
+
+@font-face { font-family: "Satoshi"; src: url("/fonts/satoshi-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("/fonts/satoshi-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Satoshi"; src: url("/fonts/satoshi-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Cabinet Grotesk"; src: url("/fonts/cabinet-grotesk-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Cabinet Grotesk"; src: url("/fonts/cabinet-grotesk-800.woff2") format("woff2"); font-weight: 800; font-display: swap; }
+
+/* Brand: deep petrol + saffron. Temperatures are data colours. */
+:root {
+  --bg: #f2f5f4;
+  --surface: #ffffff;
+  --sunken: #e6ecea;
+  --ink: #12343b;
+  --ink-2: #4a6268;
+  --ink-3: #5b7076;
+  --line: #d3dddb;
+  --brand: #12343b;
+  --brand-ink: #f2f5f4;
+  --accent: #f4a259;
+  --accent-ink: #3a1f05;
+  --hot: #c23a30;
+  --warm: #a3590c;
+  --cold: #4a657b;
+  --review: #7546b5;
+  --ok: #1f7354;
+  --focus: #f4a259;
+  --viewfinder: #0c181b;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c181b;
+    --surface: #132327;
+    --sunken: #0a1416;
+    --ink: #e8efee;
+    --ink-2: #a7b8bb;
+    --ink-3: #869da1;
+    --line: #22383d;
+    --brand: #1d4a53;
+    --brand-ink: #e8efee;
+    --accent: #f4a259;
+    --accent-ink: #2b1604;
+    --hot: #f0675b;
+    --warm: #f4a259;
+    --cold: #8fa7b9;
+    --review: #b18cf0;
+    --ok: #56c39a;
+    --viewfinder: #050c0e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c181b;
+  --surface: #132327;
+  --sunken: #0a1416;
+  --ink: #e8efee;
+  --ink-2: #a7b8bb;
+  --ink-3: #869da1;
+  --line: #22383d;
+  --brand: #1d4a53;
+  --brand-ink: #e8efee;
+  --accent: #f4a259;
+  --accent-ink: #2b1604;
+  --hot: #f0675b;
+  --warm: #f4a259;
+  --cold: #8fa7b9;
+  --review: #b18cf0;
+  --ok: #56c39a;
+  --viewfinder: #050c0e;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: "Satoshi", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Cabinet Grotesk", "Satoshi", ui-sans-serif, sans-serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-hot: var(--hot);
+  --color-warm: var(--warm);
+  --color-cold: var(--cold);
+  --color-review: var(--review);
+  --color-ok: var(--ok);
+  --color-viewfinder: var(--viewfinder);
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}

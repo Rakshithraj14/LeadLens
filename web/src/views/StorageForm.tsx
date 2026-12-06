@@ -1,7 +1,7 @@
 import { ArrowSquareOutIcon, CheckIcon, CopyIcon, DeviceMobileIcon, EnvelopeSimpleIcon, GoogleLogoIcon, TableIcon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import { invite } from '../app/ctx'
-import { HOST_CLIENT_ID, signedIn } from '../core/google'
+import { HOST_CLIENT_ID, enableUrl, signedIn } from '../core/google'
 import { connectorScript, inviteUrl, newKey, parseLink } from '../core/link'
 import { gmailLink, inviteMail, mailTo, mailtoLink } from '../core/mail'
 import type { StorageChoice } from '../core/storage'
@@ -170,6 +170,11 @@ export function StorageForm({ current, onConnect, team, locked }: { current?: St
               <Field label="Google client ID" autoComplete="off" spellCheck={false} placeholder="1234-abc.apps.googleusercontent.com" value={clientId} onChange={(e) => setClientId(e.target.value)}
                 hint={`Create a Web application client and add ${location.origin} as an authorised JavaScript origin. It is not a secret.`} />
               <p className="mt-2 text-sm"><Out href="https://console.cloud.google.com/apis/credentials">Google Cloud credentials</Out></p>
+              <p className="mt-4 text-sm text-ink-2">Turn on both of these in the same Google project, or sign-in will fail:</p>
+              <ul className="flex flex-wrap gap-x-6 text-sm">
+                <li className="flex min-h-11 items-center"><Out href={enableUrl('drive', clientId)}>Enable Google Drive API</Out></li>
+                <li className="flex min-h-11 items-center"><Out href={enableUrl('sheets', clientId)}>Enable Google Sheets API</Out></li>
+              </ul>
             </div>
           )}
           {current?.kind === 'google' ? <p className="flex items-center gap-2 font-bold text-ok"><CheckIcon size={18} weight="bold" /> Signed in</p>

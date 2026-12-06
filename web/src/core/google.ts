@@ -107,6 +107,21 @@ export function signedIn() {
   return valid()
 }
 
+/** Where to turn on an API. A client ID starts with its project's number, so the page opens on the right project. */
+export function enableUrl(api: 'drive' | 'sheets', id: string) {
+  const project = id.trim().match(/^(\d+)-/)?.[1]
+  return `https://console.cloud.google.com/apis/api/${api}.googleapis.com/overview${project ? '?project=' + project : ''}`
+}
+
+/** Google's JSON error as a sentence. */
+export function explain(status: number, body: string) {
+  let text = body
+  try { text = String(JSON.parse(body).error.message) } catch { /* not JSON */ }
+  const off = text.match(/(Google \w+ API) has not been used in project|(Google \w+ API) .*is disabled/)
+  if (off) return `The ${off[1] ?? off[2]} is turned off in your Google project. Turn it on, wait a minute, then try again.`
+  return `Google ${status}: ${text.slice(0, 300)}`
+}
+
 /** fetch with the Google token; refreshes once on expiry or 401. */
 export async function gfetch(url: string, init: RequestInit = {}): Promise<Response> {
   if (!signedIn()) await signIn()
@@ -124,7 +139,7 @@ export async function gfetch(url: string, init: RequestInit = {}): Promise<Respo
     res = await go()
   }
   if (res.status === 429 || res.status >= 500) throw new TryLater(`Google is busy (${res.status}). Try again in a minute.`)
-  if (!res.ok) throw new Error(`Google ${res.status}: ${(await res.text()).slice(0, 300)}`)
+  if (!res.ok) throw new Error(explain(res.status, await res.text()))
   return res
 }
 

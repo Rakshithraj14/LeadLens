@@ -1,7 +1,7 @@
-import { emptyLead, isDuplicate, merge, tempOf, type Lead } from './lead'
+import { emptyLead, tempOf, type Lead } from './lead'
 import { DEFAULT_LEAD_TYPES, Profile, type Criterion } from './profile'
 import type { ScanInput } from './pipeline'
-import type { LeadStore } from './store'
+import { RowStore, type Row } from './store'
 
 /** Demo mode: everything in memory with made-up people and companies. Nothing leaves the browser. */
 
@@ -62,32 +62,17 @@ const SAMPLES: Lead[] = [
   emptyLead({ temp: 'Needs review', why: 'No contact details found in this photo. Open the photo and type the details.', createdAt: Date.now() - 150 * min, by: 'You', source: 'sign' }),
 ]
 
-export class DemoStore implements LeadStore {
-  profile: Profile | null = DEMO_PROFILE
+export class DemoStore extends RowStore {
   private leads: Lead[] = SAMPLES.map((l) => ({ ...l }))
   readonly url = ''
+  constructor() { super(); this.profile = DEMO_PROFILE }
   async open() {}
   async saveProfile(p: Profile) { this.profile = p }
-  async list() { return [...this.leads].sort((a, b) => b.createdAt - a.createdAt) }
-  async saveScan(scanId: string, leads: Lead[]) {
-    const done = this.leads.filter((l) => l.id === scanId || l.id.startsWith(scanId + '-'))
-    if (done.length) return { leads: done, repeated: true }
-    const out = leads.map((l) => {
-      const i = this.leads.findIndex((x) => isDuplicate(l, x))
-      if (i < 0) { this.leads.push(l); return l }
-      this.leads[i] = merge(this.leads[i], l, 'just now')
-      return this.leads[i]
-    })
-    return { leads: out, repeated: false }
-  }
-  async saveLead(l: Lead) {
-    const i = this.leads.findIndex((x) => x.id === l.id)
-    if (i < 0) this.leads.push(l)
-    else this.leads[i] = l
-    return l
-  }
-  async deleteLead(id: string) { this.leads = this.leads.filter((l) => l.id !== id) }
   async savePhoto(_id: string, blob: Blob) { return URL.createObjectURL(blob) }
+  protected async rows() { return this.leads.map((lead, row) => ({ row, lead })) }
+  protected async append(leads: Lead[]) { this.leads.push(...leads) }
+  protected async write({ row }: Row, l: Lead) { this.leads[row] = l }
+  protected async remove({ row }: Row) { this.leads.splice(row, 1) }
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))

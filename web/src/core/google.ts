@@ -1,7 +1,8 @@
 /** Google sign-in (Identity Services token client) and an authorized fetch. Scope is drive.file only. */
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file openid email profile'
-const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined
+/** Set by whoever hosts LeadLens. Optional: a user can enter their own in Settings instead. */
+export const HOST_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? ''
 
 interface TokenResponse { access_token?: string; expires_in?: number; error?: string }
 interface TokenClient { requestAccessToken(o?: { prompt?: string }): void; callback: (r: TokenResponse) => void }
@@ -9,7 +10,9 @@ declare global {
   interface Window { google?: { accounts: { oauth2: { initTokenClient(o: object): TokenClient; revoke(t: string, cb?: () => void): void } } } }
 }
 
+let clientId = HOST_CLIENT_ID
 let client: TokenClient | null = null
+let failed: (e: Error) => void = () => {} // rejects the sign-in in progress
 let token = ''
 let expires = 0
 
@@ -24,14 +27,24 @@ function loadScript(): Promise<void> {
   })
 }
 
-export const googleConfigured = () => !!CLIENT_ID
+export function setClientId(id: string) {
+  if (id === clientId) return
+  clientId = id
+  client = null
+  token = ''
+  expires = 0
+}
 
 /** Ask Google for a token. `interactive` shows the consent popup; otherwise it tries silently. */
 export async function signIn(interactive = true): Promise<string> {
-  if (!CLIENT_ID) throw new Error('VITE_GOOGLE_CLIENT_ID is not set.')
+  if (!clientId) throw new Error('Add a Google client ID first.')
   await loadScript()
   return new Promise((ok, fail) => {
-    client ??= window.google!.accounts.oauth2.initTokenClient({ client_id: CLIENT_ID, scope: SCOPE, callback: () => {} })
+    client ??= window.google!.accounts.oauth2.initTokenClient({
+      client_id: clientId, scope: SCOPE, callback: () => {},
+      error_callback: () => failed(new Error('The Google window was closed or blocked. Try again.')),
+    })
+    failed = fail
     client.callback = (r) => {
       if (!r.access_token) return fail(new Error(r.error || 'Google sign-in was cancelled.'))
       token = r.access_token

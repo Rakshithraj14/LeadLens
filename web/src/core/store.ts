@@ -3,9 +3,9 @@ import { breakdown, emptyLead, isDuplicate, merge, waLink, type Lead } from './l
 import { Profile } from './profile'
 
 /**
- * The user's own Google Sheet ("Leads" + "Settings" tabs) and Drive photo folder.
+ * Saving rules, plus the Google sign-in store (a sheet with "Leads" + "Settings" tabs and a Drive photo folder).
  * Columns are found by header name, so users can reorder or add columns.
- * ponytail: no cross-device lock; two phones editing the same existing row at once can overwrite. Appends are safe.
+ * ponytail: GoogleStore has no cross-device lock; two phones editing the same existing row at once can overwrite.
  */
 
 const SHEET_NAME = 'LeadLens Leads'
@@ -22,7 +22,7 @@ export const COLUMNS: Col[] = [
   ['notes', 'Notes'], ['follow_up', 'Follow-up'], ['whatsapp', 'WhatsApp'], ['source', 'Source'], ['photo', 'Photo'],
   ['breakdown', 'Score breakdown'], ['reasoning', 'Score reasoning'], ['confidence', 'Read confidence'], ['scores', 'Score data'],
 ]
-const HEADERS = COLUMNS.map((c) => c[1])
+export const HEADERS = COLUMNS.map((c) => c[1])
 
 const pad = (n: number) => String(n).padStart(2, '0')
 export function fmtDate(ms: number) {
@@ -31,10 +31,10 @@ export function fmtDate(ms: number) {
 }
 
 /** Lead to sheet values, in the sheet's own column order. */
-export function toRow(l: Lead, header: string[], profile: Profile | null): (string | number)[] {
+export function toRow(l: Lead, header: string[], profile: Profile | null): (string | number | null)[] {
   return header.map((h) => {
     const key = COLUMNS.find((c) => c[1] === h)?.[0]
-    if (!key) return ''
+    if (!key) return null // the user's own column: null leaves the cell alone
     if (key === 'createdAt') return fmtDate(l.createdAt)
     if (key === 'whatsapp') return waLink(l.phone)
     if (key === 'breakdown') return profile && Object.keys(l.scores).length ? breakdown(l.scores, profile.criteria) : ''
@@ -61,7 +61,7 @@ export function fromRow(r: unknown[], header: string[]): Lead {
 interface Sheet { id: string; leadsTab: number; header: string[] }
 export interface Row { row: number; lead: Lead } // row is 1-based
 
-/** What the app needs from storage. The Google store is the real one; the demo store keeps data in memory. */
+/** What the app needs from storage. */
 export interface LeadStore {
   profile: Profile | null
   readonly url: string
@@ -72,12 +72,100 @@ export interface LeadStore {
   saveLead(l: Lead): Promise<Lead>
   deleteLead(id: string): Promise<void>
   savePhoto(scanId: string, blob: Blob): Promise<string>
+  /** Add leads this store does not have yet, as they are. */
+  addMissing(leads: Lead[]): Promise<number>
 }
 
-export class Store implements LeadStore {
+/** Saving rules shared by every store. A store only supplies reading, appending, writing and removing rows. */
+export abstract class RowStore implements LeadStore {
+  profile: Profile | null = null
+  abstract readonly url: string
+  abstract open(): Promise<void>
+  abstract saveProfile(p: Profile): Promise<void>
+  abstract savePhoto(scanId: string, blob: Blob): Promise<string>
+  protected abstract rows(): Promise<Row[]>
+  protected abstract append(leads: Lead[]): Promise<void>
+  protected abstract write(at: Row, l: Lead): Promise<void>
+  protected abstract remove(at: Row): Promise<void>
+
+  private queue: Promise<unknown> = Promise.resolve()
+  /** One change at a time, so two scans finishing together cannot miss each other's duplicates or shift rows. */
+  private turn<T>(fn: () => Promise<T>): Promise<T> {
+    const p = this.queue.then(fn)
+    this.queue = p.catch(() => {})
+    return p
+  }
+
+  async list(): Promise<Lead[]> {
+    return (await this.rows()).map((x) => x.lead).sort((a, b) => b.createdAt - a.createdAt)
+  }
+
+  /**
+   * Save the leads from one scan. Safe to call again with the same scan id (returns what is saved).
+   * Duplicates (same email or phone) are merged into the existing row.
+   */
+  saveScan(scanId: string, leads: Lead[]): Promise<{ leads: Lead[]; repeated: boolean }> {
+    return this.turn(async () => {
+      let rows = await this.rows()
+      const mine = (x: Row) => x.lead.id === scanId || x.lead.id.startsWith(scanId + '-')
+      const done = rows.filter((x) => mine(x) && x.lead.temp !== 'Needs review')
+      if (done.length) return { leads: done.map((x) => x.lead), repeated: true }
+      const review = rows.find((x) => mine(x) && x.lead.temp === 'Needs review')
+      if (review) {
+        if (leads.every((l) => l.temp === 'Needs review')) return { leads: [review.lead], repeated: true }
+        await this.remove(review)
+        rows = await this.rows()
+      }
+      const out: Lead[] = []
+      const fresh: Lead[] = []
+      for (const l of leads) {
+        const dup = l.temp === 'Needs review' ? undefined : rows.find((x) => isDuplicate(l, x.lead))
+        if (dup) {
+          const m = merge(dup.lead, l, fmtDate(Date.now()))
+          await this.write(dup, m)
+          dup.lead = m
+          out.push(m)
+        } else {
+          fresh.push(l)
+          out.push(l)
+        }
+      }
+      if (fresh.length) await this.append(fresh)
+      return { leads: out, repeated: false }
+    })
+  }
+
+  /** Update an existing lead, or add it if it is new. */
+  saveLead(l: Lead) {
+    return this.turn(async () => {
+      const found = (await this.rows()).find((x) => x.lead.id === l.id)
+      if (found) await this.write(found, l)
+      else await this.append([l])
+      return l
+    })
+  }
+
+  deleteLead(id: string) {
+    return this.turn(async () => {
+      const found = (await this.rows()).find((x) => x.lead.id === id)
+      if (found) await this.remove(found)
+    })
+  }
+
+  addMissing(leads: Lead[]) {
+    return this.turn(async () => {
+      const have = new Set((await this.rows()).map((x) => x.lead.id))
+      const fresh = leads.filter((l) => !have.has(l.id))
+      if (fresh.length) await this.append(fresh)
+      return fresh.length
+    })
+  }
+}
+
+/** Google sign-in: talks to the Sheets and Drive APIs with the user's own token. */
+export class GoogleStore extends RowStore {
   private sheet: Sheet | null = null
   private folderId = ''
-  profile: Profile | null = null
 
   get url() { return this.sheet ? `https://docs.google.com/spreadsheets/d/${this.sheet.id}` : '' }
 
@@ -96,8 +184,7 @@ export class Store implements LeadStore {
     this.sheet = { id, leadsTab: leads.properties.sheetId, header }
     this.folderId = (await findFile(FOLDER_NAME, 'application/vnd.google-apps.folder')) ?? (await createFolder(FOLDER_NAME))
     const s = await (await gfetch(`${SHEETS}/${id}/values/Settings!A2`)).json()
-    const parsed = Profile.safeParse(safeJSON(s.values?.[0]?.[0]))
-    this.profile = parsed.success ? parsed.data : null
+    this.profile = parseProfile(s.values?.[0]?.[0])
   }
 
   private async createSheet(): Promise<string> {
@@ -131,77 +218,26 @@ export class Store implements LeadStore {
     this.profile = p
   }
 
-  async rows(): Promise<Row[]> {
+  protected async rows(): Promise<Row[]> {
     const j = await (await gfetch(`${SHEETS}/${this.s.id}/values/Leads?valueRenderOption=UNFORMATTED_VALUE`)).json()
     const vals: unknown[][] = j.values ?? []
     return vals.slice(1).map((r, i) => ({ row: i + 2, lead: fromRow(r, this.s.header) })).filter((x) => x.lead.id)
   }
 
-  async list(): Promise<Lead[]> {
-    return (await this.rows()).map((x) => x.lead).sort((a, b) => b.createdAt - a.createdAt)
-  }
-
-  private async append(leads: Lead[]) {
-    if (!leads.length) return
+  protected async append(leads: Lead[]) {
     const values = leads.map((l) => toRow(l, this.s.header, this.profile))
     await gfetch(`${SHEETS}/${this.s.id}/values/Leads!A1:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { method: 'POST', body: JSON.stringify({ values }) })
   }
 
-  private async write(row: number, l: Lead) {
+  protected async write({ row }: Row, l: Lead) {
     await this.put(this.s.id, `Leads!A${row}`, [toRow(l, this.s.header, this.profile)])
   }
 
-  private async deleteRow(row: number) {
+  protected async remove({ row }: Row) {
     await gfetch(`${SHEETS}/${this.s.id}:batchUpdate`, {
       method: 'POST',
       body: JSON.stringify({ requests: [{ deleteDimension: { range: { sheetId: this.s.leadsTab, dimension: 'ROWS', startIndex: row - 1, endIndex: row } } }] }),
     })
-  }
-
-  /**
-   * Save the leads from one scan. Safe to call again with the same scan id (returns what is saved).
-   * Duplicates (same email or phone) are merged into the existing row.
-   */
-  async saveScan(scanId: string, leads: Lead[]): Promise<{ leads: Lead[]; repeated: boolean }> {
-    let rows = await this.rows()
-    const mine = (x: Row) => x.lead.id === scanId || x.lead.id.startsWith(scanId + '-')
-    const done = rows.filter((x) => mine(x) && x.lead.temp !== 'Needs review')
-    if (done.length) return { leads: done.map((x) => x.lead), repeated: true }
-    const review = rows.find((x) => mine(x) && x.lead.temp === 'Needs review')
-    if (review) {
-      if (leads.every((l) => l.temp === 'Needs review')) return { leads: [review.lead], repeated: true }
-      await this.deleteRow(review.row)
-      rows = await this.rows()
-    }
-    const out: Lead[] = []
-    const fresh: Lead[] = []
-    for (const l of leads) {
-      const dup = l.temp === 'Needs review' ? undefined : rows.find((x) => isDuplicate(l, x.lead))
-      if (dup) {
-        const m = merge(dup.lead, l, fmtDate(Date.now()))
-        await this.write(dup.row, m)
-        dup.lead = m
-        out.push(m)
-      } else {
-        fresh.push(l)
-        out.push(l)
-      }
-    }
-    await this.append(fresh)
-    return { leads: out, repeated: false }
-  }
-
-  /** Update an existing lead, or add it if it is new (typed in by hand). */
-  async saveLead(l: Lead): Promise<Lead> {
-    const found = (await this.rows()).find((x) => x.lead.id === l.id)
-    if (found) await this.write(found.row, l)
-    else await this.append([l])
-    return l
-  }
-
-  async deleteLead(id: string) {
-    const found = (await this.rows()).find((x) => x.lead.id === id)
-    if (found) await this.deleteRow(found.row)
   }
 
   /** Upload a photo to the LeadLens folder; reuses the file if this scan id was uploaded before. */
@@ -219,7 +255,9 @@ export class Store implements LeadStore {
 
 const driveLink = (id: string) => `https://drive.google.com/file/d/${id}/view`
 
-function safeJSON(s: unknown) { try { return JSON.parse(String(s)) } catch { return null } }
+export function parseProfile(s: unknown): Profile | null {
+  try { return Profile.parse(JSON.parse(String(s))) } catch { return null }
+}
 
 async function findFile(name: string, mime: string, parent?: string): Promise<string | undefined> {
   const q = [`name='${name.replace(/'/g, "\\'")}'`, `mimeType='${mime}'`, 'trashed=false', parent ? `'${parent}' in parents` : '']
@@ -231,4 +269,14 @@ async function findFile(name: string, mime: string, parent?: string): Promise<st
 async function createFolder(name: string): Promise<string> {
   const res = await gfetch(`${DRIVE}?fields=id`, { method: 'POST', body: JSON.stringify({ name, mimeType: 'application/vnd.google-apps.folder' }) })
   return (await res.json()).id
+}
+
+/** All leads as a CSV file. Cells that a spreadsheet would run as a formula are neutralised; phone numbers are kept. */
+export function toCsv(leads: Lead[], profile: Profile | null): string {
+  const cell = (v: string | number | null) => {
+    const s = String(v ?? '')
+    const safe = /^[=+\-@\t\r]/.test(s) && !/^[+-]?[\d\s()/.+-]+$/.test(s) ? "'" + s : s
+    return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+  }
+  return '\ufeff' + [HEADERS, ...leads.map((l) => toRow(l, HEADERS, profile))].map((r) => r.map(cell).join(',')).join('\r\n')
 }

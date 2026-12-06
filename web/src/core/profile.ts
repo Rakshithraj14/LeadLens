@@ -17,6 +17,25 @@ export const Region = z.object({
 })
 export type Region = z.infer<typeof Region>
 
+export const Template = z.object({ subject: z.string(), body: z.string() })
+export type Template = z.infer<typeof Template>
+
+/** Two follow-up emails. Leads scoring `from` or more get `strong`, everyone else gets `thanks`. */
+export const MailSettings = z.object({ from: z.number().int().min(0).max(100), thanks: Template, strong: Template })
+export type MailSettings = z.infer<typeof MailSettings>
+
+export const DEFAULT_MAIL: MailSettings = {
+  from: 75,
+  thanks: {
+    subject: 'Thank you for meeting with {my_company}',
+    body: 'Dear {name},\n\nThank you for taking the time to meet with us at {event}. It was a pleasure to speak with you and learn more about {company}.\n\nIf you have any questions or would like further information, please feel free to reply to this email.\n\nKind regards,\n{my_name}\n{my_company}',
+  },
+  strong: {
+    subject: 'Next steps for {company} and {my_company}',
+    body: 'Dear {name},\n\nThank you for meeting with us at {event}. From our conversation, I believe {my_company} could be a strong fit for {company}.\n\nWould you be available for a 20-minute call this week? I would be glad to show you how we can help and answer your questions.\n\nKind regards,\n{my_name}\n{my_company}',
+  },
+}
+
 export const Profile = z
   .object({
     company: z.string().min(1),
@@ -28,6 +47,7 @@ export const Profile = z
     criteria: z.array(Criterion).min(1),
     regions: z.array(Region).default([]),
     elsewherePoints: z.number().int().min(0).default(2),
+    mail: MailSettings.default(DEFAULT_MAIL), // profiles saved before emails existed get the defaults
   })
   .refine((p) => p.criteria.reduce((s, c) => s + c.max, 0) === 100, { message: 'Criteria weights must add up to 100' })
   .refine((p) => new Set(p.criteria.map((c) => c.key)).size === p.criteria.length, { message: 'Criterion keys must be unique' })

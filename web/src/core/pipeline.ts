@@ -1,7 +1,8 @@
 import { AiError, aiErrorText, callAI, type AiSettings, type Image } from './ai'
 import { contactsFrom, emptyLead, parseJSON, scoreFrom, type Lead, type Source } from './lead'
-import type { Profile } from './profile'
-import { scorePrompt, scanPrompt } from './prompts'
+import { mailFrom } from './mail'
+import type { Profile, Template } from './profile'
+import { mailPrompt, scorePrompt, scanPrompt } from './prompts'
 
 export interface ScanInput { id: string; by: string; source: Source; image?: Image; ocr?: string; qr?: string; photo: string }
 
@@ -44,3 +45,7 @@ export async function rescore(profile: Profile, ai: AiSettings, lead: Lead): Pro
   const reply = await callAI(ai, 'score', scorePrompt(profile, lead))
   return { ...lead, ...scoreFrom(parseJSON(reply), lead, profile) }
 }
+
+/** Rewrite an email draft for one lead. */
+export const personalise = async (profile: Profile, ai: AiSettings, lead: Lead, draft: Template, me: string): Promise<Template> =>
+  mailFrom(await callAI(ai, 'score', mailPrompt(profile, lead, draft, me)))

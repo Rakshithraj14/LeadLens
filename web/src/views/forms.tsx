@@ -2,7 +2,8 @@ import { ArrowSquareOutIcon, CheckIcon, PlusIcon, SparkleIcon, TrashIcon, Warnin
 import { useEffect, useId, useRef, useState } from 'react'
 import { AiSettings, PRESETS, aiErrorText, callAI, checkAI, listModels, presetOf } from '../core/ai'
 import { parseJSON } from '../core/lead'
-import { Criterion, DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, NOT_RELEVANT, Profile, type Region } from '../core/profile'
+import { TAGS, mailError } from '../core/mail'
+import { Criterion, DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, DEFAULT_MAIL, NOT_RELEVANT, Profile, type MailSettings, type Region } from '../core/profile'
 import { criteriaPrompt } from '../core/prompts'
 import { Button, Field, Notice } from '../ui/kit'
 
@@ -224,15 +225,40 @@ export function CriteriaEditor({ criteria, set, leadTypes, setLeadTypes, ai, dra
 }
 
 /** Build and validate a profile; returns the first problem in plain words. */
-export function buildProfile(d: CompanyDraft, criteria: Criterion[], leadTypes: string[]): { profile?: Profile; error?: string } {
+export function buildProfile(d: CompanyDraft, criteria: Criterion[], leadTypes: string[], mail: MailSettings = DEFAULT_MAIL): { profile?: Profile; error?: string } {
   const e = Object.values(companyErrors(d)).find(Boolean)
   if (e) return { error: e }
   if (criteria.some((c) => !c.label.trim() || !c.guide.trim())) return { error: 'Give every criterion a name and a scoring guide.' }
   const total = criteria.reduce((s, c) => s + c.max, 0)
   if (total !== 100) return { error: `Criteria weights add up to ${total}. Make them add up to 100.` }
+  const m = mailError(mail)
+  if (m) return { error: m }
   const r = Profile.safeParse({
     company: d.company.trim(), website: d.website.trim(), offer: d.offer.trim(), idealCustomer: d.idealCustomer.trim(), event: d.event.trim(),
-    leadTypes: [...new Set(leadTypes)], criteria, regions: regionsFrom(d, criteria),
+    leadTypes: [...new Set(leadTypes)], criteria, regions: regionsFrom(d, criteria), mail,
   })
   return r.success ? { profile: r.data } : { error: r.error.issues[0]?.message ?? 'Check the settings.' }
+}
+
+/* ---------------------------------------------------------------- emails */
+
+export function MailForm({ m, set }: { m: MailSettings; set: (m: MailSettings) => void }) {
+  const edit = (k: 'thanks' | 'strong', title: string, body: string) => (
+    <section className="grid gap-4" aria-label={title}>
+      <div>
+        <h3 className="font-display text-lg font-extrabold">{title}</h3>
+        <p className="text-ink-2">{body}</p>
+      </div>
+      {k === 'strong' && <Field label="Use it from this score" type="number" inputMode="numeric" min={0} max={100} className="max-w-48" value={m.from} onChange={(e) => set({ ...m, from: Number(e.target.value) })} />}
+      <Field label="Subject" value={m[k].subject} onChange={(e) => set({ ...m, [k]: { ...m[k], subject: e.target.value } })} />
+      <Field label="Message" multiline rows={10} value={m[k].body} onChange={(e) => set({ ...m, [k]: { ...m[k], body: e.target.value } })} />
+    </section>
+  )
+  return (
+    <div className="grid gap-10">
+      <Notice>LeadLens fills in {TAGS.join(', ')} for each lead.</Notice>
+      {edit('thanks', 'Thank you', 'A formal note for anyone you met.')}
+      {edit('strong', 'Strong fit', 'Your default email for leads that score high enough.')}
+    </div>
+  )
 }

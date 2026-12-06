@@ -34,7 +34,7 @@ export function Onboarding({ initial, ai, setAi, onDone, userName }: {
     } else if (step === 1) {
       setStep(2)
     } else {
-      const r = buildProfile(draft, criteria, types)
+      const r = buildProfile(draft, criteria, types, initial?.mail)
       if (!r.profile) { setError(r.error ?? ''); return }
       setSaving(true)
       try { await onDone(r.profile) } catch (e) { setError(e instanceof Error ? e.message : 'Could not save. Try again.') } finally { setSaving(false) }

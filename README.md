@@ -37,6 +37,12 @@ A sheet's normal address cannot be used, because Google does not let an app writ
 
 LeadLens asks for the `drive.file` scope, so it can only see files it creates.
 
+## Follow-up emails
+
+Open a lead and tap **Email**. LeadLens drafts one of two emails: a formal thank-you, or your strong-fit email when the lead scores at or above the number you choose (75 by default). Edit both in **Settings > Emails**. You can have the AI personalise a draft from your notes.
+
+LeadLens does not send email. It opens the draft in Gmail or your mail app, and you press Send. No Google client ID is needed.
+
 ## AI providers
 
 Claude, OpenAI, GPU.NET AI, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Together, Ollama, or any OpenAI-compatible API. The model that reads cards must accept images. Keys are stored in the browser on your device and sent only to the provider you pick.

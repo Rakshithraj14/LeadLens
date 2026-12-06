@@ -1,17 +1,19 @@
-import { BuildingsIcon, DesktopIcon, DownloadSimpleIcon, GaugeIcon, KeyIcon, MoonIcon, SlidersHorizontalIcon, SunIcon, type Icon } from '@phosphor-icons/react'
+import { BuildingsIcon, DesktopIcon, DownloadSimpleIcon, EnvelopeSimpleIcon, GaugeIcon, KeyIcon, MoonIcon, SlidersHorizontalIcon, SunIcon, type Icon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { applyTheme, savedName, savedTheme, useApp, type Theme } from '../app/ctx'
+import { mailError } from '../core/mail'
 import { toCsv } from '../core/store'
 import { Button, Field, Notice, Segmented } from '../ui/kit'
-import { AiForm, CompanyForm, CriteriaEditor, buildProfile, companyDraft, companyErrors } from './forms'
+import { AiForm, CompanyForm, CriteriaEditor, MailForm, buildProfile, companyDraft, companyErrors } from './forms'
 import { StorageForm } from './StorageForm'
 
-type Section = 'company' | 'scoring' | 'key' | 'general'
+type Section = 'company' | 'scoring' | 'key' | 'mail' | 'general'
 const SECTIONS: { id: Section; label: string; Icon: Icon; title: string; body: string }[] = [
   { id: 'company', label: 'Company', Icon: BuildingsIcon, title: 'About your company', body: 'Every lead is scored against this description, so be specific.' },
   { id: 'scoring', label: 'Scoring', Icon: GaugeIcon, title: 'What makes a good lead', body: 'Each lead gets a score out of 100 from these criteria.' },
   { id: 'key', label: 'API key', Icon: KeyIcon, title: 'Your AI provider', body: 'Use a key from any provider. Changes here are saved as you type, on this device only.' },
+  { id: 'mail', label: 'Emails', Icon: EnvelopeSimpleIcon, title: 'Follow-up emails', body: 'Open a lead and tap Email. LeadLens picks one of these by score, and you can edit it before sending.' },
   { id: 'general', label: 'General', Icon: SlidersHorizontalIcon, title: 'General', body: 'Where leads are saved, your name, and how the app looks.' },
 ]
 
@@ -49,7 +51,7 @@ function General() {
       <Block title="You">
         {choice.kind === 'google'
           ? <p className="text-ink-2">Signed in as {user.email}.</p>
-          : <Field label="Your name" autoComplete="name" hint="Shown as “Scanned by” on each lead." value={name} onChange={(e) => { setName(e.target.value); rename(e.target.value) }} />}
+          : <Field label="Your name" autoComplete="name" hint="Shown as “Scanned by” on each lead, and used to sign your emails." value={name} onChange={(e) => { setName(e.target.value); rename(e.target.value) }} />}
       </Block>
       <Block title="Theme">
         <Segmented label="Theme" value={theme} onChange={(t) => { setTheme(t); applyTheme(t) }} options={[
@@ -68,24 +70,25 @@ export function SettingsView() {
   const [draft, setDraft] = useState(() => companyDraft(profile))
   const [criteria, setCriteria] = useState(profile.criteria)
   const [types, setTypes] = useState(profile.leadTypes)
+  const [mail, setMail] = useState(profile.mail)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
 
-  const reset = () => { setDraft(companyDraft(profile)); setCriteria(profile.criteria); setTypes(profile.leadTypes) }
+  const reset = () => { setDraft(companyDraft(profile)); setCriteria(profile.criteria); setTypes(profile.leadTypes); setMail(profile.mail) }
   useEffect(reset, [profile]) // saved, or a connected sheet brought its own profile
-  const dirty = JSON.stringify([draft, criteria, types]) !== JSON.stringify([companyDraft(profile), profile.criteria, profile.leadTypes])
+  const dirty = JSON.stringify([draft, criteria, types, mail]) !== JSON.stringify([companyDraft(profile), profile.criteria, profile.leadTypes, profile.mail])
   const section = SECTIONS.find((s) => s.id === at)!
 
   async function save() {
     setMsg(null)
-    const r = buildProfile(draft, criteria, types)
+    const r = buildProfile(draft, criteria, types, mail)
     if (!r.profile) {
-      setAt(Object.values(companyErrors(draft)).some(Boolean) ? 'company' : 'scoring')
+      setAt(Object.values(companyErrors(draft)).some(Boolean) ? 'company' : r.error === mailError(mail) ? 'mail' : 'scoring')
       setMsg({ tone: 'error', text: r.error ?? '' })
       return
     }
     setBusy(true)
-    try { await saveProfile(r.profile); setMsg({ tone: 'ok', text: 'Saved. New scans use this. Tap Re-score on older leads to update them.' }) }
+    try { await saveProfile(r.profile); setMsg({ tone: 'ok', text: at === 'mail' ? 'Saved.' : 'Saved. New scans use this. Tap Re-score on older leads to update them.' }) }
     catch (e) { setMsg({ tone: 'error', text: e instanceof Error ? e.message : 'Could not save. Try again.' }) }
     finally { setBusy(false) }
   }
@@ -93,7 +96,7 @@ export function SettingsView() {
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="font-display text-3xl font-extrabold tracking-[-0.02em]">Settings</h1>
-      <nav aria-label="Settings sections" className="mt-5 grid grid-cols-4 border-b border-line">
+      <nav aria-label="Settings sections" className="mt-5 grid grid-cols-5 border-b border-line">
         {SECTIONS.map(({ id, label, Icon }) => (
           <button key={id} onClick={() => { setAt(id); setMsg(null) }} aria-current={at === id ? 'true' : undefined}
             className={`relative flex min-h-14 flex-col items-center justify-center gap-1 text-sm font-bold transition-colors sm:flex-row sm:gap-2 sm:text-base ${at === id ? 'text-ink' : 'text-ink-3 hover:text-ink'}`}>
@@ -108,6 +111,7 @@ export function SettingsView() {
       {at === 'company' && <CompanyForm d={draft} set={setDraft} showErrors />}
       {at === 'scoring' && <CriteriaEditor criteria={criteria} set={setCriteria} leadTypes={types} setLeadTypes={setTypes} ai={ai} draft={draft} />}
       {at === 'key' && <AiForm ai={ai} set={setAi} />}
+      {at === 'mail' && <MailForm m={mail} set={setMail} />}
       {at === 'general' && <General />}
 
       {(dirty || msg) && (

@@ -5,15 +5,19 @@ import { useApp } from '../app/ctx'
 import { aiErrorText } from '../core/ai'
 import { devicePhoto, onDevice } from '../core/device'
 import { waLink, type Lead } from '../core/lead'
+import { fillMail, pickMail, type MailKind } from '../core/mail'
+import type { Template } from '../core/profile'
 import { Button, Field, FitRing, Notice, TEMP_VAR, TempBadge, ago } from '../ui/kit'
+import { MailDraft } from './MailDraft'
 
 const href = (u: string) => (/^https?:\/\//i.test(u) ? u : 'https://' + u)
 
-function Action({ href: h, icon, label }: { href: string; icon: ReactNode; label: string }) {
+function Action({ href: h = '', onClick, icon, label }: { href?: string; onClick?: () => void; icon: ReactNode; label: string }) {
+  const cls = 'flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-1 rounded-xl bg-sunken px-2 text-xs font-bold text-ink-2 hover:text-ink'
+  if (onClick) return <button onClick={onClick} className={cls}>{icon}{label}</button>
   if (!h) return null
   return (
-    <a href={h} target={/^http/.test(h) ? '_blank' : undefined} rel="noreferrer"
-      className="flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-1 rounded-xl bg-sunken px-2 text-xs font-bold text-ink-2 hover:text-ink">
+    <a href={h} target={/^http/.test(h) ? '_blank' : undefined} rel="noreferrer" className={cls}>
       {icon}{label}
     </a>
   )
@@ -39,11 +43,15 @@ function usePhoto(photo: string) {
 const LABEL = 'font-display text-lg font-extrabold'
 
 function Sheet({ lead }: { lead: Lead }) {
-  const { setOpen, saveLead, deleteLead, rescore, profile } = useApp()
+  const { setOpen, saveLead, deleteLead, rescore, personalise, me, profile } = useApp()
   const [d, setD] = useState(lead)
   const [busy, setBusy] = useState<'' | 'save' | 'score' | 'delete'>('')
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
-  const [ask, setAsk] = useState<'' | 'delete' | 'leave'>('')
+  const [ask, setAsk] = useState<'' | 'delete' | 'leave' | 'mail'>('')
+  const [mail, setMail] = useState<MailKind | null>(null) // which email is being written
+  const [drafts, setDrafts] = useState<Record<MailKind, Template> | null>(null)
+  const [writing, setWriting] = useState(false)
+  const [unsent, setUnsent] = useState(false)
   const [why, setWhy] = useState(false)
   const typeId = useId()
   const photo = usePhoto(d.photo)
@@ -55,7 +63,13 @@ function Sheet({ lead }: { lead: Lead }) {
   useEffect(() => { setD(JSON.parse(saved) as Lead) }, [saved])
   useEffect(() => { closeBtn.current?.focus() }, [])
 
-  const close = () => { if (busy) return; if (dirty) setAsk('leave'); else setOpen(null) }
+  const close = () => { if (busy) return; if (dirty) setAsk('leave'); else if (unsent) setAsk('mail'); else setOpen(null) }
+  function writeMail() {
+    // Keep a draft the user has changed. Otherwise fill it again, in case the details were corrected.
+    if (!unsent || !drafts) setDrafts({ thanks: fillMail(profile.mail.thanks, d, profile, me), strong: fillMail(profile.mail.strong, d, profile, me) })
+    setMail(mail ?? pickMail(d, profile.mail))
+    setWriting(true)
+  }
   const onEscape = useEffectEvent((e: KeyboardEvent) => { if (e.key === 'Escape') close() })
   useEffect(() => {
     const k = (e: KeyboardEvent) => onEscape(e)
@@ -76,7 +90,7 @@ function Sheet({ lead }: { lead: Lead }) {
         setMsg({ tone: 'ok', text: `Re-scored: ${s.fit} out of 100, ${s.temp}.` })
       } else {
         await saveLead(d)
-        if (thenClose) { setOpen(null); return }
+        if (thenClose && !unsent) { setOpen(null); return }
         setMsg({ tone: 'ok', text: 'Changes saved.' })
       }
     } catch (e) {
@@ -134,12 +148,12 @@ function Sheet({ lead }: { lead: Lead }) {
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[5fr_6fr] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
-          <div className="grid content-start gap-6 p-5 md:overflow-y-auto md:border-r md:border-line md:p-8">
+          <div className={`grid content-start gap-6 p-5 ${writing ? 'max-md:hidden' : ''} md:overflow-y-auto md:border-r md:border-line md:p-8`}>
             {unread && picture}
             <div className="flex flex-wrap gap-2 empty:hidden">
               <Action href={phone ? 'tel:' + phone.replace(/[^\d+]/g, '') : ''} icon={<PhoneIcon size={22} />} label="Call" />
               <Action href={waLink(d.phone)} icon={<WhatsappLogoIcon size={22} />} label="WhatsApp" />
-              <Action href={d.email ? 'mailto:' + d.email : ''} icon={<EnvelopeSimpleIcon size={22} />} label="Email" />
+              <Action onClick={d.name || d.company || d.email ? writeMail : undefined} icon={<EnvelopeSimpleIcon size={22} />} label="Email" />
               <Action href={d.website ? href(d.website) : ''} icon={<GlobeIcon size={22} />} label="Website" />
               <Action href={d.linkedin ? href(d.linkedin) : ''} icon={<LinkedinLogoIcon size={22} />} label="LinkedIn" />
             </div>
@@ -180,19 +194,28 @@ function Sheet({ lead }: { lead: Lead }) {
           </div>
 
           <div className="grid content-start gap-8 p-5 md:overflow-y-auto md:p-8">
-            {unread ? [details, followUp] : [followUp, details]}
+            {writing && mail && drafts
+              ? <MailDraft kind={mail} setKind={setMail} from={profile.mail.from} to={d.email} setTo={(email) => { setAsk(''); setD({ ...d, email }) }}
+                  draft={drafts[mail]} setDraft={(t) => { setAsk(''); setUnsent(true); setDrafts((x) => x && { ...x, [mail]: t }) }}
+                  personalise={(t) => personalise(d, t)} onBack={() => setWriting(false)} onHandedOver={() => setUnsent(false)} />
+              : unread ? [details, followUp] : [followUp, details]}
           </div>
         </div>
 
-        <div className="grid gap-3 border-t border-line p-4 md:px-8">
+        {(!writing || ask || msg || dirty) && <div className="grid gap-3 border-t border-line p-4 md:px-8">
           {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
           {ask ? (
             <div role="alertdialog" aria-labelledby="lead-ask" className="flex flex-wrap items-center justify-end gap-2">
-              <p id="lead-ask" className="w-full text-left font-bold sm:w-auto sm:flex-1">{ask === 'leave' ? 'Save your changes first?' : 'Delete this lead? This cannot be undone.'}</p>
+              <p id="lead-ask" className="w-full text-left font-bold sm:w-auto sm:flex-1">{ask === 'leave' ? 'Save your changes first?' : ask === 'mail' ? 'Close without using this email? The draft is not kept.' : 'Delete this lead? This cannot be undone.'}</p>
               {ask === 'leave' ? (
                 <>
-                  <Button variant="quiet" onClick={() => setOpen(null)} disabled={!!busy}>Discard</Button>
+                  <Button variant="quiet" onClick={() => { if (unsent) { setD(lead); setAsk('mail') } else setOpen(null) }} disabled={!!busy}>Discard</Button>
                   <Button autoFocus onClick={() => act('save', true)} busy={busy === 'save'}>Save and close</Button>
+                </>
+              ) : ask === 'mail' ? (
+                <>
+                  <Button variant="quiet" onClick={() => setOpen(null)}>Discard</Button>
+                  <Button autoFocus onClick={() => { setAsk(''); setWriting(true) }}>Keep writing</Button>
                 </>
               ) : (
                 <>
@@ -208,7 +231,7 @@ function Sheet({ lead }: { lead: Lead }) {
               <Button className="flex-1 md:flex-none" onClick={() => act('save')} busy={busy === 'save'} disabled={!dirty || !!busy}>Save changes</Button>
             </div>
           )}
-        </div>
+        </div>}
       </motion.div>
     </>
   )

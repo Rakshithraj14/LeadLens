@@ -7,7 +7,7 @@ import { DemoStore, demoScan } from './core/demo'
 import { DeviceStore } from './core/device'
 import * as google from './core/google'
 import { emptyLead, newId, type Lead, type Source } from './core/lead'
-import { readAndScore, rescore as rescoreLead } from './core/pipeline'
+import { personalise, readAndScore, rescore as rescoreLead } from './core/pipeline'
 import type { Profile } from './core/profile'
 import { copyLeads, loadChoice, makeStore, rememberChoice, type StorageChoice } from './core/storage'
 import type { LeadStore } from './core/store'
@@ -24,6 +24,7 @@ import { Welcome } from './views/Welcome'
 
 type Phase = 'boot' | 'welcome' | 'stuck' | 'onboarding' | 'ready'
 const nobody = (): User => ({ name: savedName() || 'You', email: '', picture: '' })
+const signature = (u: User) => (u.name === 'You' ? '' : u.name)
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>('boot')
@@ -224,6 +225,8 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
       setJobs((js) => js.map((j) => ({ ...j, leads: j.leads?.filter((x) => x.id !== id) })))
     },
     rescore: (l) => (demo ? Promise.reject(new Error('Re-scoring is not available in the demo. Leave the demo and add your AI key to use it.')) : rescoreLead(profile, ai, l)),
+    me: signature(user),
+    personalise: (l, draft) => (demo ? Promise.reject(new Error('The AI is not available in the demo. Leave the demo and add your AI key to use it.')) : personalise(profile, ai, l, draft, signature(user))),
   }), [demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, tab, leaveDemo, rename, choice, connect, setProfile, run])
 
   const active = jobs.filter((j) => j.status !== 'done' && j.status !== 'failed').length

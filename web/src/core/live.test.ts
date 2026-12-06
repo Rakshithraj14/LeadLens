@@ -7,7 +7,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { AiSettings, callAI, checkAI, listModels } from './ai'
-import { readAndScore } from './pipeline'
+import { emptyLead } from './lead'
+import { fillMail } from './mail'
+import { personalise, readAndScore } from './pipeline'
 import { DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, Profile } from './profile'
 
 const env = existsSync('../.env') ? readFileSync('../.env', 'utf8') : ''
@@ -46,6 +48,16 @@ describe.runIf(run)('live provider', () => {
     expect(leads[0].temp).not.toBe('Needs review')
     expect(leads[0].name).toBeTruthy()
   }, 180_000)
+
+  it('personalises an email from the notes', async () => {
+    const lead = emptyLead({ name: 'Mira Haddad', job_title: 'CTO', company: 'Saltline Logistics', fit: 83, temp: 'Hot', works_on: 'Freight forwarding across the GCC.',
+      notes: 'Training delivery-time models, GPU bill too high. Asked for H100 pricing.', pitch: 'Cheaper training than big clouds.' })
+    const m = await personalise(profile, base, lead, fillMail(profile.mail.strong, lead, profile, 'Sam'), 'Sam')
+    console.log(m.subject + '\n\n' + m.body)
+    expect(m.body).toMatch(/Mira/)
+    expect(m.body).toMatch(/Sam/)
+    expect(m.subject + m.body).not.toMatch(/[{}]|\b83\b/)
+  }, 120_000)
 
   it('answers a plain prompt', async () => {
     expect(await callAI(base, 'score', 'Reply with only this JSON: {"ok":true}')).toMatch(/ok/)

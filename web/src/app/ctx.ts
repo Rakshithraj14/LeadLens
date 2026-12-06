@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { AiSettings } from '../core/ai'
 import type { Lead, Source } from '../core/lead'
-import type { Profile } from '../core/profile'
+import type { Profile, Template } from '../core/profile'
 import type { StorageChoice } from '../core/storage'
 import type { LeadStore } from '../core/store'
 
@@ -30,6 +30,9 @@ export interface App {
   saveLead(l: Lead): Promise<void>
   deleteLead(id: string): Promise<void>
   rescore(l: Lead): Promise<Lead>
+  personalise(l: Lead, draft: Template): Promise<Template>
+  /** The name to sign emails with, or '' when the user has not given one. */
+  me: string
   tab: Tab
   setTab(t: Tab): void
   leaveDemo(): void

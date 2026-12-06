@@ -65,7 +65,7 @@ export function StorageForm({ current, onConnect, locked }: { current?: StorageC
 
       {kind === 'device' && (
         <div className="grid justify-items-start gap-4">
-          <p className="max-w-[62ch] text-ink-2">Leads and photos stay in this browser. No account or setup. They do not sync, and clearing your browser data deletes them, so export or connect a sheet after an event.</p>
+          <p className="text-ink-2">Leads and photos stay in this browser. No account or setup. They do not sync, and clearing your browser data deletes them, so export or connect a sheet after an event.</p>
           {current?.kind === 'device' ? <p className="flex items-center gap-2 font-bold text-ok"><CheckIcon size={18} weight="bold" /> In use now</p>
             : <Button onClick={() => connect({ kind: 'device' })} busy={busy} disabled={off}>Save on this device</Button>}
         </div>
@@ -73,7 +73,7 @@ export function StorageForm({ current, onConnect, locked }: { current?: StorageC
 
       {kind === 'link' && (
         <div className="grid gap-5">
-          <p className="max-w-[62ch] text-ink-2">Saves to any Google Sheet you own, with photos in your Drive. You add a small script to the sheet once. Teammates only need to paste the link.</p>
+          <p className="text-ink-2">Saves to any Google Sheet you own, with photos in your Drive. You add a small script to the sheet once. Teammates only need to paste the link.</p>
           {current?.kind === 'link' && (
             <div className="flex flex-wrap items-center gap-3">
               <p className="flex items-center gap-2 font-bold text-ok"><CheckIcon size={18} weight="bold" /> Connected</p>
@@ -83,7 +83,7 @@ export function StorageForm({ current, onConnect, locked }: { current?: StorageC
           )}
           <details className="group rounded-xl border border-line bg-surface" open={current?.kind !== 'link' && !!current}>
             <summary className="min-h-12 cursor-pointer px-4 py-3 font-bold">Set up a new sheet, about 2 minutes</summary>
-            <ol className="grid list-decimal gap-4 border-t border-line py-4 pl-9 pr-4 text-ink-2 marker:font-bold marker:text-ink">
+            <ol className="prose-text grid list-decimal gap-4 border-t border-line py-4 pl-9 pr-4 text-ink-2 marker:font-bold marker:text-ink">
               <li>Open <Out href="https://sheets.new">a new sheet</Out> or one you already use. Choose <b className="text-ink">Extensions</b>, then <b className="text-ink">Apps Script</b>.</li>
               <li><span className="mb-3 block">Delete what is there and paste this script. Save it.</span><Copy text={connectorScript(key)} label="Copy the script" /></li>
               <li>Choose <b className="text-ink">Deploy</b>, <b className="text-ink">New deployment</b>, type <b className="text-ink">Web app</b>. Set "Execute as" to <b className="text-ink">Me</b> and "Who has access" to <b className="text-ink">Anyone</b>. Allow access when Google asks.</li>
@@ -100,7 +100,7 @@ export function StorageForm({ current, onConnect, locked }: { current?: StorageC
 
       {kind === 'google' && (
         <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void connect({ kind: 'google', clientId: clientId.trim() }) }}>
-          <p className="max-w-[62ch] text-ink-2">Sign in and LeadLens creates the sheet and photo folder for you. It can only see files it creates.</p>
+          <p className="text-ink-2">Sign in and LeadLens creates the sheet and photo folder for you. It can only see files it creates.</p>
           {!HOST_CLIENT_ID && (
             <div>
               <Field label="Google client ID" autoComplete="off" spellCheck={false} placeholder="1234-abc.apps.googleusercontent.com" value={clientId} onChange={(e) => setClientId(e.target.value)}

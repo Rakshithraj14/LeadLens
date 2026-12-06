@@ -89,7 +89,7 @@ export function LeadsView() {
                     <span className="block truncate font-bold">{l.name || l.company || 'Unread photo'}</span>
                     <span className="block truncate text-sm text-ink-2">{[l.job_title, l.company].filter(Boolean).join(' at ') || <span className="lg:hidden">{l.why}</span>}</span>
                   </span>
-                  <span className="hidden min-w-0 flex-1 text-sm text-ink-2 lg:line-clamp-2">{l.why}</span>
+                  <span className="prose-text hidden min-w-0 flex-1 text-sm text-ink-2 lg:line-clamp-2">{l.why}</span>
                   <span className="shrink-0 text-right text-sm lg:w-28">
                     <span className="block font-bold" style={{ color: TEMP_VAR[l.temp] }}>{l.temp}</span>
                     <span className="block text-ink-3">{ago(l.createdAt, now)}</span>

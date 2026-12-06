@@ -104,7 +104,7 @@ export function SettingsView() {
       </nav>
 
       <h2 className="mt-8 font-display text-2xl font-extrabold tracking-[-0.01em]">{section.title}</h2>
-      <p className="mb-7 mt-1 max-w-[60ch] text-ink-2">{section.body}</p>
+      <p className="mb-7 mt-1 text-ink-2">{section.body}</p>
       {at === 'company' && <CompanyForm d={draft} set={setDraft} showErrors />}
       {at === 'scoring' && <CriteriaEditor criteria={criteria} set={setCriteria} leadTypes={types} setLeadTypes={setTypes} ai={ai} draft={draft} />}
       {at === 'key' && <AiForm ai={ai} set={setAi} />}

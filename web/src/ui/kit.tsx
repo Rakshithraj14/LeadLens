@@ -37,7 +37,7 @@ export function Field({ label, hint, error, multiline, className = '', ...rest }
       {multiline
         ? <textarea id={id} rows={3} {...rest} className={cls + ' resize-y'} aria-invalid={!!error} aria-describedby={hint || error ? id + 'd' : undefined} />
         : <input id={id} {...rest} className={cls} aria-invalid={!!error} aria-describedby={hint || error ? id + 'd' : undefined} />}
-      {(error || hint) && <span id={id + 'd'} className={`mt-1.5 block text-sm ${error ? 'text-danger' : 'text-ink-3'}`}>{error || hint}</span>}
+      {(error || hint) && <span id={id + 'd'} className={`prose-text mt-1.5 block text-sm ${error ? 'text-danger' : 'text-ink-3'}`}>{error || hint}</span>}
     </label>
   )
 }
@@ -107,7 +107,7 @@ export function Notice({ tone = 'info', children, action }: { tone?: 'info' | 'e
   return (
     <div role={tone === 'error' ? 'alert' : 'status'} className="flex items-start gap-3 rounded-xl border px-4 py-3 text-sm"
       style={{ borderColor: `color-mix(in oklab, ${color} 35%, transparent)`, background: `color-mix(in oklab, ${color} 8%, transparent)`, color }}>
-      <div className="flex-1 font-medium">{children}</div>
+      <div className="prose-text flex-1 font-medium">{children}</div>
       {action}
     </div>
   )

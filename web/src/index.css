@@ -68,6 +68,10 @@ body {
 input, textarea { caret-color: var(--accent); }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
+/* Running text lines up with both edges, except inside centred blocks. Hyphens keep the gaps small on phones. */
+@layer base {
+  p:not(.text-center, .text-center *), .prose-text { text-align: justify; text-wrap: pretty; hyphens: auto; hyphenate-limit-chars: 8 4 4; }
+}
 .tabular { font-variant-numeric: tabular-nums; }
 
 @media (prefers-reduced-motion: reduce) {

@@ -60,7 +60,7 @@ export function Onboarding({ initial, ai, setAi, onDone, userName }: {
           <motion.section key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.25 }}>
             <p className="text-sm font-bold text-ink-3">Step {step + 1} of 3</p>
             <h1 className="mt-1 font-display text-[clamp(1.9rem,5vw,2.75rem)] font-extrabold leading-[1.05] tracking-[-0.02em]">{STEPS[step].title}</h1>
-            <p className="mb-8 mt-3 max-w-[60ch] text-ink-2">{STEPS[step].body}</p>
+            <p className="mb-8 mt-3 text-ink-2">{STEPS[step].body}</p>
             {step === 0 && <CompanyForm d={draft} set={setDraft} showErrors={showErrors} />}
             {step === 1 && <AiForm ai={ai} set={setAi} onChecked={setAiOk} />}
             {step === 2 && <CriteriaEditor criteria={criteria} set={setCriteria} leadTypes={types} setLeadTypes={setTypes} ai={aiOk ? ai : undefined} draft={draft} autoSuggest={aiOk && !initial} />}

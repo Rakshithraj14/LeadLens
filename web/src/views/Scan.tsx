@@ -36,7 +36,7 @@ export function LeadResult({ lead, onOpen }: { lead: Lead; onOpen: () => void })
           <TempBadge temp={lead.temp} />
         </span>
         <span className="block truncate text-sm text-ink-2">{[lead.job_title, lead.company].filter(Boolean).join(' at ')}</span>
-        {lead.why && <span className="mt-2 line-clamp-2 block text-sm text-ink-2">{lead.why}</span>}
+        {lead.why && <span className="prose-text mt-2 line-clamp-2 block text-sm text-ink-2">{lead.why}</span>}
       </span>
     </motion.button>
   )

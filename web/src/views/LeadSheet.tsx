@@ -87,7 +87,7 @@ function Sheet({ lead }: { lead: Lead }) {
         <FitRing fit={d.fit} temp={d.temp} size={64} />
         <div className="min-w-0 flex-1">
           <h2 id="lead-title" className="font-display text-2xl font-extrabold leading-tight">{d.name || d.company || 'Unread photo'}</h2>
-          <p className="text-ink-2">{[d.job_title, d.company].filter(Boolean).join(' at ')}</p>
+          <p className="text-left text-ink-2">{[d.job_title, d.company].filter(Boolean).join(' at ')}</p>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-3"><TempBadge temp={d.temp} /> <span>{d.lead_type},</span> <span>{ago(d.createdAt)}{d.by ? ` by ${d.by}` : ''}</span></div>
         </div>
         <button ref={close} onClick={() => setOpen(null)} aria-label="Close" className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-2 hover:bg-sunken"><XIcon size={22} /></button>

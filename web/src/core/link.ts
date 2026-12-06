@@ -20,6 +20,16 @@ export function parseLink(text: string, ownKey: string): { link: string } | { er
   return { link: `${u.origin}${u.pathname}#${u.hash.slice(1) || ownKey}` }
 }
 
+/** An invite is the app's own address with the sheet link after #join=, which browsers never send to the host. */
+export const inviteUrl = (app: string, link: string) => `${app}#join=${encodeURIComponent(link)}`
+export function readInvite(hash: string): string {
+  if (!hash.startsWith('#join=')) return ''
+  try {
+    const r = parseLink(decodeURIComponent(hash.slice(6)), '')
+    return 'link' in r && !r.link.endsWith('#') ? r.link : ''
+  } catch { return '' }
+}
+
 export class LinkStore extends RowStore {
   url = ''
   private header: string[] = []

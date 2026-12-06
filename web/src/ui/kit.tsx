@@ -1,6 +1,6 @@
 import { CircleNotchIcon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
 import { useId } from 'react'
 import type { Temp } from '../core/lead'
 
@@ -26,6 +26,12 @@ export function Button({ variant = 'primary', busy, icon, children, className = 
     </button>
   )
 }
+
+/** A link that looks like a button. Opens web pages in a new tab. */
+export const LinkButton = ({ variant = 'primary', icon, children, className = '', ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: Variant; icon?: ReactNode }) => (
+  <a {...rest} target={rest.href?.startsWith('http') ? '_blank' : undefined} rel="noreferrer"
+    className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-4 font-bold whitespace-nowrap transition active:scale-[0.98] ${VARIANT[variant]} ${className}`}>{icon}{children}</a>
+)
 
 export function Field({ label, hint, error, multiline, className = '', ...rest }:
   { label: string; hint?: string; error?: string; multiline?: boolean } & InputHTMLAttributes<HTMLInputElement> & TextareaHTMLAttributes<HTMLTextAreaElement>) {
@@ -123,3 +129,5 @@ export function ago(ms: number, now = Date.now()) {
   if (Math.abs(h) < 24) return rtf.format(h, 'hour')
   return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 }
+/** The same for a date saved as text. Someone may have typed over it in the sheet, so show it as it is if it is not a date. */
+export const since = (s: string) => { const t = Date.parse(s.replace(' ', 'T')); return Number.isNaN(t) ? s : ago(t) }

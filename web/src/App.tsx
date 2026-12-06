@@ -1,7 +1,7 @@
 import { ApertureIcon, DeviceMobileIcon, GearSixIcon, ListBulletsIcon, TableIcon, type Icon } from '@phosphor-icons/react'
 import { MotionConfig, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppCtx, loadAi, saveName, savedName, storeAi, type App as AppT, type Job, type Tab, type User } from './app/ctx'
+import { AppCtx, invite, loadAi, saveName, savedName, storeAi, type App as AppT, type Job, type Tab, type User } from './app/ctx'
 import { AiError, AiSettings, aiErrorText } from './core/ai'
 import { DemoStore, demoScan } from './core/demo'
 import { DeviceStore } from './core/device'
@@ -58,6 +58,7 @@ export default function App() {
 
   const enter = useCallback((c: StorageChoice, next: LeadStore, who: User) => {
     rememberChoice(c)
+    if (c.kind === 'link' && c.link === invite.link) invite.link = '' // accepted
     setChoice(c); setStore(next); setUser(who); setDemo(false); setProfile(next.profile)
   }, [])
 
@@ -155,7 +156,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
   const [loading, setLoading] = useState(true)
   const [jobs, setJobs] = useState<Job[]>([])
   const [open, setOpen] = useState<string | null>(null)
-  const [tab, setTab] = useState<Tab>('scan')
+  const [tab, setTab] = useState<Tab>(invite.link ? 'settings' : 'scan')
   const files = useRef(new Map<string, { file: File; source: Source }>())
   const live = useRef({ profile, ai })
   useEffect(() => { live.current = { profile, ai } }, [profile, ai])
@@ -226,7 +227,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
     },
     rescore: (l) => (demo ? Promise.reject(new Error('Re-scoring is not available in the demo. Leave the demo and add your AI key to use it.')) : rescoreLead(profile, ai, l)),
     me: signature(user),
-    personalise: (l, draft) => (demo ? Promise.reject(new Error('The AI is not available in the demo. Leave the demo and add your AI key to use it.')) : personalise(profile, ai, l, draft, signature(user))),
+    personalise: (l, draft, channel) => (demo ? Promise.reject(new Error('The AI is not available in the demo. Leave the demo and add your AI key to use it.')) : personalise(profile, ai, l, draft, signature(user), channel)),
   }), [demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, tab, leaveDemo, rename, choice, connect, setProfile, run])
 
   const active = jobs.filter((j) => j.status !== 'done' && j.status !== 'failed').length

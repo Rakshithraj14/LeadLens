@@ -1,7 +1,7 @@
-import { BuildingsIcon, DesktopIcon, DownloadSimpleIcon, EnvelopeSimpleIcon, GaugeIcon, KeyIcon, MoonIcon, SlidersHorizontalIcon, SunIcon, type Icon } from '@phosphor-icons/react'
+import { BuildingsIcon, DesktopIcon, DownloadSimpleIcon, ChatTextIcon, GaugeIcon, KeyIcon, MoonIcon, SlidersHorizontalIcon, SunIcon, type Icon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { applyTheme, savedName, savedTheme, useApp, type Theme } from '../app/ctx'
+import { applyTheme, invite, savedName, savedTheme, useApp, type Theme } from '../app/ctx'
 import { mailError } from '../core/mail'
 import { toCsv } from '../core/store'
 import { Button, Field, Notice, Segmented } from '../ui/kit'
@@ -13,7 +13,7 @@ const SECTIONS: { id: Section; label: string; Icon: Icon; title: string; body: s
   { id: 'company', label: 'Company', Icon: BuildingsIcon, title: 'About your company', body: 'Every lead is scored against this description, so be specific.' },
   { id: 'scoring', label: 'Scoring', Icon: GaugeIcon, title: 'What makes a good lead', body: 'Each lead gets a score out of 100 from these criteria.' },
   { id: 'key', label: 'API key', Icon: KeyIcon, title: 'Your AI provider', body: 'Use a key from any provider. Changes here are saved as you type, on this device only.' },
-  { id: 'mail', label: 'Emails', Icon: EnvelopeSimpleIcon, title: 'Follow-up emails', body: 'Open a lead and tap Email. LeadLens picks one of these by score, and you can edit it before sending.' },
+  { id: 'mail', label: 'Messages', Icon: ChatTextIcon, title: 'Follow-up messages', body: 'Open a lead and tap Email or WhatsApp. LeadLens picks one of these by score, and you can edit it before sending.' },
   { id: 'general', label: 'General', Icon: SlidersHorizontalIcon, title: 'General', body: 'Where leads are saved, your name, and how the app looks.' },
 ]
 
@@ -22,7 +22,7 @@ const Block = ({ title, children }: { title: string; children: ReactNode }) => (
 )
 
 function General() {
-  const { choice, connect, demo, leaveDemo, jobs, leads, profile, user, rename } = useApp()
+  const { choice, connect, demo, leaveDemo, jobs, leads, profile, user, rename, me, store } = useApp()
   const [theme, setTheme] = useState<Theme>(savedTheme)
   const [name, setName] = useState(savedName)
   const scanning = jobs.some((j) => j.status !== 'done' && j.status !== 'failed')
@@ -40,7 +40,7 @@ function General() {
       <Block title="Where leads are saved">
         {demo
           ? <Notice action={<button className="font-bold underline underline-offset-4" onClick={leaveDemo}>Leave demo</button>}>The demo saves nothing. Leave it to choose where your leads go.</Notice>
-          : <StorageForm current={choice} onConnect={connect} locked={scanning ? 'A scan is still being saved. You can switch when it finishes.' : undefined} />}
+          : <StorageForm current={choice} onConnect={connect} team={{ company: profile.company, me, sheetUrl: store.url }} locked={scanning ? 'A scan is still being saved. You can switch when it finishes.' : undefined} />}
       </Block>
       <Block title="Export">
         <div className="flex flex-wrap items-center gap-4">
@@ -51,7 +51,7 @@ function General() {
       <Block title="You">
         {choice.kind === 'google'
           ? <p className="text-ink-2">Signed in as {user.email}.</p>
-          : <Field label="Your name" autoComplete="name" hint="Shown as “Scanned by” on each lead, and used to sign your emails." value={name} onChange={(e) => { setName(e.target.value); rename(e.target.value) }} />}
+          : <Field label="Your name" autoComplete="name" hint="Shown as “Scanned by” on each lead, and used to sign your messages." value={name} onChange={(e) => { setName(e.target.value); rename(e.target.value) }} />}
       </Block>
       <Block title="Theme">
         <Segmented label="Theme" value={theme} onChange={(t) => { setTheme(t); applyTheme(t) }} options={[
@@ -66,7 +66,7 @@ function General() {
 
 export function SettingsView() {
   const { profile, saveProfile, ai, setAi } = useApp()
-  const [at, setAt] = useState<Section>('company')
+  const [at, setAt] = useState<Section>(invite.link ? 'general' : 'company')
   const [draft, setDraft] = useState(() => companyDraft(profile))
   const [criteria, setCriteria] = useState(profile.criteria)
   const [types, setTypes] = useState(profile.leadTypes)

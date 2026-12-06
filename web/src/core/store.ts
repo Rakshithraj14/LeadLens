@@ -21,6 +21,7 @@ export const COLUMNS: Col[] = [
   ['lead_type', 'Lead type'], ['fit', 'Fit %'], ['temp', 'Temperature'], ['why', 'Why this score'], ['pitch', 'Pitch / next step'],
   ['notes', 'Notes'], ['follow_up', 'Follow-up'], ['whatsapp', 'WhatsApp'], ['source', 'Source'], ['photo', 'Photo'],
   ['breakdown', 'Score breakdown'], ['reasoning', 'Score reasoning'], ['confidence', 'Read confidence'], ['scores', 'Score data'],
+  ['emailed', 'Emailed on'], ['messaged', 'WhatsApp sent on'],
 ]
 export const HEADERS = COLUMNS.map((c) => c[1])
 
@@ -178,6 +179,8 @@ export class GoogleStore extends RowStore {
     let header: string[] = head.values?.[0] ?? []
     const missing = HEADERS.filter((h) => !header.includes(h))
     if (missing.length) { // new app version added columns: append them at the end
+      // The sheet is created exactly as wide as its columns, so make room first.
+      if (head.values?.length) await gfetch(`${SHEETS}/${id}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: [{ appendDimension: { sheetId: leads.properties.sheetId, dimension: 'COLUMNS', length: missing.length } }] }) })
       header = [...header, ...missing]
       await this.put(id, 'Leads!A1', [header])
     }

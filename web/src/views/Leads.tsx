@@ -1,4 +1,4 @@
-import { CameraIcon, MagnifyingGlassIcon, SortDescendingIcon } from '@phosphor-icons/react'
+import { CameraIcon, CheckIcon, MagnifyingGlassIcon, SortDescendingIcon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useApp } from '../app/ctx'
@@ -92,7 +92,9 @@ export function LeadsView() {
                   <span className="prose-text hidden min-w-0 flex-1 text-sm text-ink-2 lg:line-clamp-2">{l.why}</span>
                   <span className="shrink-0 text-right text-sm lg:w-28">
                     <span className="block font-bold" style={{ color: TEMP_VAR[l.temp] }}>{l.temp}</span>
-                    <span className="block text-ink-3">{ago(l.createdAt, now)}</span>
+                    {l.emailed || l.messaged
+                      ? <span className="flex items-center justify-end gap-1 text-ink-3"><CheckIcon size={14} weight="bold" /> Contacted</span>
+                      : <span className="block text-ink-3">{ago(l.createdAt, now)}</span>}
                   </span>
                 </motion.button>
               )}

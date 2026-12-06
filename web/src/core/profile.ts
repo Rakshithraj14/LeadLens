@@ -20,12 +20,21 @@ export type Region = z.infer<typeof Region>
 export const Template = z.object({ subject: z.string(), body: z.string() })
 export type Template = z.infer<typeof Template>
 
-/** Two follow-up emails. Leads scoring `from` or more get `strong`, everyone else gets `thanks`. */
-export const MailSettings = z.object({ from: z.number().int().min(0).max(100), thanks: Template, strong: Template })
+const DEFAULT_CHAT = {
+  thanks: { subject: '', body: 'Hello {name}, this is {my_name} from {my_company}. Thank you for meeting with us at {event}. It was a pleasure to speak with you. Please feel free to message me here if you have any questions.' },
+  strong: { subject: '', body: 'Hello {name}, this is {my_name} from {my_company}. Thank you for meeting with us at {event}. I believe we could be a strong fit for {company}. Would you be available for a 20-minute call this week?' },
+}
+
+/** Two follow-up emails and two WhatsApp messages (`chat`, no subject). Leads scoring `from` or more get `strong`, everyone else gets `thanks`. */
+export const MailSettings = z.object({
+  from: z.number().int().min(0).max(100), thanks: Template, strong: Template,
+  chat: z.object({ thanks: Template, strong: Template }).default(DEFAULT_CHAT),
+})
 export type MailSettings = z.infer<typeof MailSettings>
 
 export const DEFAULT_MAIL: MailSettings = {
   from: 75,
+  chat: DEFAULT_CHAT,
   thanks: {
     subject: 'Thank you for meeting with {my_company}',
     body: 'Dear {name},\n\nThank you for taking the time to meet with us at {event}. It was a pleasure to speak with you and learn more about {company}.\n\nIf you have any questions or would like further information, please feel free to reply to this email.\n\nKind regards,\n{my_name}\n{my_company}',

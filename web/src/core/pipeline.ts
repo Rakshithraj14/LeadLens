@@ -1,6 +1,6 @@
 import { AiError, aiErrorText, callAI, type AiSettings, type Image } from './ai'
 import { contactsFrom, emptyLead, parseJSON, scoreFrom, type Lead, type Source } from './lead'
-import { mailFrom } from './mail'
+import { mailFrom, type Channel } from './mail'
 import type { Profile, Template } from './profile'
 import { mailPrompt, scorePrompt, scanPrompt } from './prompts'
 
@@ -46,6 +46,6 @@ export async function rescore(profile: Profile, ai: AiSettings, lead: Lead): Pro
   return { ...lead, ...scoreFrom(parseJSON(reply), lead, profile) }
 }
 
-/** Rewrite an email draft for one lead. */
-export const personalise = async (profile: Profile, ai: AiSettings, lead: Lead, draft: Template, me: string): Promise<Template> =>
-  mailFrom(await callAI(ai, 'score', mailPrompt(profile, lead, draft, me)))
+/** Rewrite an email or WhatsApp draft for one lead. */
+export const personalise = async (profile: Profile, ai: AiSettings, lead: Lead, draft: Template, me: string, channel: Channel): Promise<Template> =>
+  mailFrom(await callAI(ai, 'score', mailPrompt(profile, lead, draft, me, channel)), channel)

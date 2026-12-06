@@ -1,6 +1,8 @@
 import { createContext, useContext } from 'react'
 import type { AiSettings } from '../core/ai'
 import type { Lead, Source } from '../core/lead'
+import { readInvite } from '../core/link'
+import type { Channel } from '../core/mail'
 import type { Profile, Template } from '../core/profile'
 import type { StorageChoice } from '../core/storage'
 import type { LeadStore } from '../core/store'
@@ -30,7 +32,7 @@ export interface App {
   saveLead(l: Lead): Promise<void>
   deleteLead(id: string): Promise<void>
   rescore(l: Lead): Promise<Lead>
-  personalise(l: Lead, draft: Template): Promise<Template>
+  personalise(l: Lead, draft: Template, channel: Channel): Promise<Template>
   /** The name to sign emails with, or '' when the user has not given one. */
   me: string
   tab: Tab
@@ -71,3 +73,7 @@ export function applyTheme(t: Theme) {
 export function savedTheme(): Theme {
   try { return (localStorage.getItem('leadlens.theme') as Theme) || 'dark' } catch { return 'dark' }
 }
+
+/** The sheet someone invited this user to. It only fills in the form: the user decides whether to connect. */
+export const invite = { link: readInvite(location.hash) }
+if (location.hash.startsWith('#join=')) history.replaceState(null, '', location.pathname + location.search) // keep the key out of the address bar

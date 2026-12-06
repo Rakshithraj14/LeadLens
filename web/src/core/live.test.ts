@@ -52,8 +52,12 @@ describe.runIf(run)('live provider', () => {
   it('personalises an email from the notes', async () => {
     const lead = emptyLead({ name: 'Mira Haddad', job_title: 'CTO', company: 'Saltline Logistics', fit: 83, temp: 'Hot', works_on: 'Freight forwarding across the GCC.',
       notes: 'Training delivery-time models, GPU bill too high. Asked for H100 pricing.', pitch: 'Cheaper training than big clouds.' })
-    const m = await personalise(profile, base, lead, fillMail(profile.mail.strong, lead, profile, 'Sam'), 'Sam')
-    console.log(m.subject + '\n\n' + m.body)
+    const m = await personalise(profile, base, lead, fillMail(profile.mail.strong, lead, profile, 'Sam'), 'Sam', 'mail')
+    const w = await personalise(profile, base, lead, fillMail(profile.mail.chat.strong, lead, profile, 'Sam'), 'Sam', 'chat')
+    console.log(m.subject + '\n\n' + m.body + '\n\nWhatsApp: ' + w.body)
+    expect(w.subject).toBe('')
+    expect(w.body).toMatch(/Mira[^]*Sam/)
+    expect(w.body.length).toBeLessThan(600)
     expect(m.body).toMatch(/Mira/)
     expect(m.body).toMatch(/Sam/)
     expect(m.subject + m.body).not.toMatch(/[{}]|\b83\b/)

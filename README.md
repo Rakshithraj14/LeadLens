@@ -37,11 +37,17 @@ A sheet's normal address cannot be used, because Google does not let an app writ
 
 LeadLens asks for the `drive.file` scope, so it can only see files it creates.
 
-## Follow-up emails
+## Follow-up messages
 
-Open a lead and tap **Email**. LeadLens drafts one of two emails: a formal thank-you, or your strong-fit email when the lead scores at or above the number you choose (75 by default). Edit both in **Settings > Emails**. You can have the AI personalise a draft from your notes.
+Open a lead and tap **Email** or **WhatsApp**. LeadLens drafts one of two versions: a formal thank-you, or your strong-fit message when the lead scores at or above the number you choose (75 by default). Edit them in **Settings > Messages**. You can have the AI personalise a draft from your notes.
 
-LeadLens does not send email. It opens the draft in Gmail or your mail app, and you press Send. No Google client ID is needed.
+LeadLens does not send anything. It opens the draft in Gmail, your mail app or WhatsApp, and you press Send. The lead is then marked with the date, which you can undo if you did not send it.
+
+## Invite teammates
+
+With a **Sheet link** connected, go to **Settings > General**, enter a teammate's email and send the invite from your own email. Its link opens LeadLens with your sheet filled in, and they tap **Connect sheet**. Each person adds their own AI key. LeadLens must be published at an address they can open.
+
+With **Google sign-in**, use Share in Google Sheets. Teammates can see and edit the leads there, but cannot scan into that sheet from LeadLens yet.
 
 ## AI providers
 

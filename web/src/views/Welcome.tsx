@@ -1,5 +1,6 @@
 import { ArrowLeftIcon, ArrowRightIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
+import { invite } from '../app/ctx'
 import type { StorageChoice } from '../core/storage'
 import { Logo } from '../ui/Logo'
 import { Button, Notice } from '../ui/kit'
@@ -9,7 +10,7 @@ import { StorageForm } from './StorageForm'
 export function Welcome({ onStart, onConnect, onDemo, busy, error, clearError }: {
   onStart: () => void; onConnect: (c: StorageChoice) => Promise<boolean>; onDemo: () => void; busy: boolean; error: string; clearError: () => void
 }) {
-  const [joining, setJoining] = useState(false)
+  const [joining, setJoining] = useState(!!invite.link)
   return (
     <div className="on-dark relative min-h-dvh overflow-hidden bg-viewfinder text-ink">
       <header className="relative z-10 mx-auto flex h-20 max-w-7xl items-center justify-between px-5 sm:px-8">

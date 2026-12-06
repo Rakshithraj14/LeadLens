@@ -1,0 +1,88 @@
+import { createContext, useContext } from 'react'
+import type { AiSettings } from '../core/ai'
+import type { Lead, Source } from '../core/lead'
+import { readInvite } from '../core/link'
+import type { Channel } from '../core/mail'
+import type { Profile, Template } from '../core/profile'
+import type { StorageChoice } from '../core/storage'
+import type { LeadStore } from '../core/store'
+
+/** queued: next in line. waiting: on the device until the connection or sign-in is back. */
+export type JobStatus = 'queued' | 'waiting' | 'saving' | 'reading' | 'scoring' | 'filing' | 'done' | 'failed'
+export interface Job { id: string; thumb: string; source: Source; status: JobStatus; startedAt: number; leads?: Lead[]; error?: string
+  resumed?: boolean // left from an earlier visit
+  loose?: boolean // the browser could not store it, so closing the page loses it
+  broken?: boolean // not a usable photo
+}
+/** Being worked on now, as opposed to finished or waiting. */
+export const isActive = (j: Job) => j.status !== 'done' && j.status !== 'failed' && j.status !== 'waiting'
+export interface User { name: string; email: string; picture: string }
+export type Tab = 'scan' | 'leads' | 'settings'
+
+export interface App {
+  demo: boolean
+  user: User
+  store: LeadStore
+  profile: Profile
+  saveProfile(p: Profile): Promise<void>
+  ai: AiSettings
+  setAi(a: AiSettings): void
+  leads: Lead[]
+  loading: boolean
+  refresh(): Promise<void>
+  jobs: Job[]
+  scan(file: File, source: Source): void
+  retry(jobId: string): void
+  /** Save the photo without reading it, and open it for typing. */
+  typeIn(jobId: string): void
+  dismiss(jobId: string): void
+  open: string | null
+  setOpen(id: string | null): void
+  saveLead(l: Lead): Promise<void>
+  deleteLead(id: string): Promise<void>
+  rescore(l: Lead): Promise<Lead>
+  personalise(l: Lead, draft: Template, channel: Channel): Promise<Template>
+  /** The name to sign emails with, or '' when the user has not given one. */
+  me: string
+  tab: Tab
+  setTab(t: Tab): void
+  leaveDemo(): void
+  rename(name: string): void
+  choice: StorageChoice
+  /** Switch where leads are saved. Resolves with a sentence to show the user. */
+  connect(c: StorageChoice): Promise<string>
+}
+
+export const AppCtx = createContext<App | null>(null)
+export function useApp() {
+  const a = useContext(AppCtx)
+  if (!a) throw new Error('useApp outside provider')
+  return a
+}
+
+const AI_KEY = 'leadlens.ai'
+export function loadAi(): unknown {
+  try { return JSON.parse(localStorage.getItem(AI_KEY) ?? 'null') } catch { return null }
+}
+export function storeAi(a: AiSettings) {
+  try { localStorage.setItem(AI_KEY, JSON.stringify(a)) } catch { /* private mode: kept for this session only */ }
+}
+
+const NAME = 'leadlens.name'
+export const savedName = () => { try { return localStorage.getItem(NAME) ?? '' } catch { return '' } }
+export const saveName = (n: string) => { try { localStorage.setItem(NAME, n.trim()) } catch { /* ignore */ } }
+
+/** Dark is the default, to match the logo. index.html applies the saved theme before first paint. */
+export type Theme = 'system' | 'light' | 'dark'
+export function applyTheme(t: Theme) {
+  if (t === 'system') delete document.documentElement.dataset.theme
+  else document.documentElement.dataset.theme = t
+  try { localStorage.setItem('leadlens.theme', t) } catch { /* ignore */ }
+}
+export function savedTheme(): Theme {
+  try { return (localStorage.getItem('leadlens.theme') as Theme) || 'dark' } catch { return 'dark' }
+}
+
+/** The sheet someone invited this user to. It only fills in the form: the user decides whether to connect. */
+export const invite = { link: readInvite(location.hash) }
+if (location.hash.startsWith('#join=')) history.replaceState(null, '', location.pathname + location.search) // keep the key out of the address bar

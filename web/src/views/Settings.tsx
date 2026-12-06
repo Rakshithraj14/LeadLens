@@ -1,68 +1,127 @@
-import { DesktopIcon, MoonIcon, SignOutIcon, SunIcon, TableIcon } from '@phosphor-icons/react'
-import { useState, type ReactNode } from 'react'
-import { applyTheme, savedTheme, useApp, type Theme } from '../app/ctx'
-import { Button, Notice, Segmented } from '../ui/kit'
-import { AiForm, CompanyForm, CriteriaEditor, buildProfile, companyDraft } from './forms'
+import { BuildingsIcon, DesktopIcon, DownloadSimpleIcon, GaugeIcon, KeyIcon, MoonIcon, SlidersHorizontalIcon, SunIcon, type Icon } from '@phosphor-icons/react'
+import { motion } from 'motion/react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { applyTheme, savedName, savedTheme, useApp, type Theme } from '../app/ctx'
+import { toCsv } from '../core/store'
+import { Button, Field, Notice, Segmented } from '../ui/kit'
+import { AiForm, CompanyForm, CriteriaEditor, buildProfile, companyDraft, companyErrors } from './forms'
+import { StorageForm } from './StorageForm'
 
-function Section({ title, body, children }: { title: string; body?: string; children: ReactNode }) {
+type Section = 'company' | 'scoring' | 'key' | 'general'
+const SECTIONS: { id: Section; label: string; Icon: Icon; title: string; body: string }[] = [
+  { id: 'company', label: 'Company', Icon: BuildingsIcon, title: 'About your company', body: 'Every lead is scored against this description, so be specific.' },
+  { id: 'scoring', label: 'Scoring', Icon: GaugeIcon, title: 'What makes a good lead', body: 'Each lead gets a score out of 100 from these criteria.' },
+  { id: 'key', label: 'API key', Icon: KeyIcon, title: 'Your AI provider', body: 'Use a key from any provider. Changes here are saved as you type, on this device only.' },
+  { id: 'general', label: 'General', Icon: SlidersHorizontalIcon, title: 'General', body: 'Where leads are saved, your name, and how the app looks.' },
+]
+
+const Block = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="grid gap-4"><h3 className="font-display text-lg font-extrabold">{title}</h3>{children}</section>
+)
+
+function General() {
+  const { choice, connect, demo, leaveDemo, jobs, leads, profile, user, rename } = useApp()
+  const [theme, setTheme] = useState<Theme>(savedTheme)
+  const [name, setName] = useState(savedName)
+  const scanning = jobs.some((j) => j.status !== 'done' && j.status !== 'failed')
+
+  function exportCsv() {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([toCsv(leads, profile)], { type: 'text/csv' }))
+    a.download = `leadlens-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  }
+
   return (
-    <section className="border-t border-line py-8 first:border-t-0 first:pt-0">
-      <h2 className="font-display text-xl font-extrabold">{title}</h2>
-      {body && <p className="mb-5 mt-1 max-w-[60ch] text-ink-2">{body}</p>}
-      {!body && <div className="mb-5" />}
-      {children}
-    </section>
+    <div className="grid gap-12">
+      <Block title="Where leads are saved">
+        {demo
+          ? <Notice action={<button className="font-bold underline underline-offset-4" onClick={leaveDemo}>Leave demo</button>}>The demo saves nothing. Leave it to choose where your leads go.</Notice>
+          : <StorageForm current={choice} onConnect={connect} locked={scanning ? 'A scan is still being saved. You can switch when it finishes.' : undefined} />}
+      </Block>
+      <Block title="Export">
+        <div className="flex flex-wrap items-center gap-4">
+          <Button variant="ghost" icon={<DownloadSimpleIcon size={20} />} onClick={exportCsv} disabled={!leads.length}>Download CSV</Button>
+          <span className="text-sm text-ink-3">{leads.length} {leads.length === 1 ? 'lead' : 'leads'}, without photos</span>
+        </div>
+      </Block>
+      <Block title="You">
+        {choice.kind === 'google'
+          ? <p className="text-ink-2">Signed in as {user.email}.</p>
+          : <Field label="Your name" autoComplete="name" hint="Shown as “Scanned by” on each lead." value={name} onChange={(e) => { setName(e.target.value); rename(e.target.value) }} />}
+      </Block>
+      <Block title="Theme">
+        <Segmented label="Theme" value={theme} onChange={(t) => { setTheme(t); applyTheme(t) }} options={[
+          { value: 'dark', label: 'Dark', icon: <MoonIcon size={18} /> },
+          { value: 'light', label: 'Light', icon: <SunIcon size={18} /> },
+          { value: 'system', label: 'System', icon: <DesktopIcon size={18} /> },
+        ]} />
+      </Block>
+    </div>
   )
 }
 
 export function SettingsView() {
-  const { profile, saveProfile, ai, setAi, store, user, signOut, demo } = useApp()
+  const { profile, saveProfile, ai, setAi } = useApp()
+  const [at, setAt] = useState<Section>('company')
   const [draft, setDraft] = useState(() => companyDraft(profile))
   const [criteria, setCriteria] = useState(profile.criteria)
   const [types, setTypes] = useState(profile.leadTypes)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
-  const [theme, setTheme] = useState<Theme>(savedTheme)
+
+  const reset = () => { setDraft(companyDraft(profile)); setCriteria(profile.criteria); setTypes(profile.leadTypes) }
+  useEffect(reset, [profile]) // saved, or a connected sheet brought its own profile
+  const dirty = JSON.stringify([draft, criteria, types]) !== JSON.stringify([companyDraft(profile), profile.criteria, profile.leadTypes])
+  const section = SECTIONS.find((s) => s.id === at)!
 
   async function save() {
     setMsg(null)
     const r = buildProfile(draft, criteria, types)
-    if (!r.profile) { setMsg({ tone: 'error', text: r.error ?? '' }); return }
+    if (!r.profile) {
+      setAt(Object.values(companyErrors(draft)).some(Boolean) ? 'company' : 'scoring')
+      setMsg({ tone: 'error', text: r.error ?? '' })
+      return
+    }
     setBusy(true)
-    try { await saveProfile(r.profile); setMsg({ tone: 'ok', text: 'Saved. New scans use these settings; tap Re-score on older leads to update them.' }) }
+    try { await saveProfile(r.profile); setMsg({ tone: 'ok', text: 'Saved. New scans use this. Tap Re-score on older leads to update them.' }) }
     catch (e) { setMsg({ tone: 'error', text: e instanceof Error ? e.message : 'Could not save. Try again.' }) }
     finally { setBusy(false) }
   }
 
   return (
-    <div className="mx-auto max-w-3xl pb-28">
-      <h1 className="mb-8 font-display text-3xl font-extrabold tracking-[-0.02em]">Settings</h1>
-      <Section title="Your company" body="Every lead is scored against this description.">
-        <CompanyForm d={draft} set={setDraft} showErrors />
-      </Section>
-      <Section title="Scoring" body="What makes a good lead for you. Weights must add up to 100.">
-        <CriteriaEditor criteria={criteria} set={setCriteria} leadTypes={types} setLeadTypes={setTypes} ai={ai} draft={draft} />
-      </Section>
-      <div className="sticky bottom-24 z-10 grid gap-3 lg:bottom-4">
-        {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-        <Button onClick={save} busy={busy} className="shadow-lg">Save company and scoring</Button>
-      </div>
-      <Section title="AI provider" body="Saved on this device as you type. Other team members add their own key on their phones.">
-        <AiForm ai={ai} set={setAi} />
-      </Section>
-      <Section title="Appearance">
-        <Segmented label="Theme" value={theme} onChange={(t) => { setTheme(t); applyTheme(t) }} options={[
-          { value: 'system', label: 'System', icon: <DesktopIcon size={18} /> },
-          { value: 'light', label: 'Light', icon: <SunIcon size={18} /> },
-          { value: 'dark', label: 'Dark', icon: <MoonIcon size={18} /> },
-        ]} />
-      </Section>
-      <Section title="Account" body={demo ? 'You are in the demo. Nothing is saved when you close this tab.' : `Signed in as ${user.email}.`}>
-        <div className="flex flex-wrap gap-3">
-          {store.url && <a href={store.url} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-line bg-surface px-5 font-bold hover:bg-sunken"><TableIcon size={20} /> Open my leads sheet</a>}
-          <Button variant="ghost" icon={<SignOutIcon size={20} />} onClick={signOut}>{demo ? 'Leave the demo' : 'Sign out'}</Button>
+    <div className="mx-auto max-w-3xl">
+      <h1 className="font-display text-3xl font-extrabold tracking-[-0.02em]">Settings</h1>
+      <nav aria-label="Settings sections" className="mt-5 grid grid-cols-4 border-b border-line">
+        {SECTIONS.map(({ id, label, Icon }) => (
+          <button key={id} onClick={() => { setAt(id); setMsg(null) }} aria-current={at === id ? 'true' : undefined}
+            className={`relative flex min-h-14 flex-col items-center justify-center gap-1 text-sm font-bold transition-colors sm:flex-row sm:gap-2 sm:text-base ${at === id ? 'text-ink' : 'text-ink-3 hover:text-ink'}`}>
+            <Icon size={20} weight={at === id ? 'fill' : 'regular'} className={at === id ? 'text-accent' : ''} /> {label}
+            {at === id && <motion.span layoutId="settings-tab" className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" transition={{ type: 'spring', bounce: 0.15, duration: 0.4 }} />}
+          </button>
+        ))}
+      </nav>
+
+      <h2 className="mt-8 font-display text-2xl font-extrabold tracking-[-0.01em]">{section.title}</h2>
+      <p className="mb-7 mt-1 max-w-[60ch] text-ink-2">{section.body}</p>
+      {at === 'company' && <CompanyForm d={draft} set={setDraft} showErrors />}
+      {at === 'scoring' && <CriteriaEditor criteria={criteria} set={setCriteria} leadTypes={types} setLeadTypes={setTypes} ai={ai} draft={draft} />}
+      {at === 'key' && <AiForm ai={ai} set={setAi} />}
+      {at === 'general' && <General />}
+
+      {(dirty || msg) && (
+        <div className="sticky bottom-24 z-20 mt-8 grid gap-3 rounded-2xl bg-surface p-3 shadow-xl shadow-black/25 md:bottom-6">
+          {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+          {dirty && (
+            <div className="flex items-center gap-3">
+              <span className="flex-1 pl-2 text-sm font-bold text-ink-2">Unsaved changes</span>
+              <Button variant="quiet" onClick={() => { reset(); setMsg(null) }} disabled={busy}>Undo</Button>
+              <Button onClick={save} busy={busy}>Save</Button>
+            </div>
+          )}
         </div>
-      </Section>
+      )}
     </div>
   )
 }

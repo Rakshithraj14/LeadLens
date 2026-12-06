@@ -39,11 +39,11 @@ export function LeadsView() {
   }, [leads, filter, dq, sort])
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <div className="mb-5 flex items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-extrabold tracking-[-0.02em]">Leads</h1>
-          <p className="text-ink-2">{counts.Hot ? `${counts.Hot} hot ${counts.Hot === 1 ? 'lead' : 'leads'} to follow up first.` : `${leads.length} saved to your sheet.`}</p>
+          <p className="text-ink-2">{counts.Hot ? `${counts.Hot} hot ${counts.Hot === 1 ? 'lead' : 'leads'} to follow up first.` : `${leads.length} saved.`}</p>
         </div>
         <button onClick={() => setSort(sort === 'fit' ? 'new' : 'fit')} className="flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-ink-2 hover:bg-sunken hover:text-ink">
           <SortDescendingIcon size={18} /> {sort === 'fit' ? 'Best fit first' : 'Newest first'}
@@ -58,9 +58,9 @@ export function LeadsView() {
       <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1" role="radiogroup" aria-label="Filter by temperature">
         {FILTERS.filter((f) => f === 'All' || counts[f]).map((f) => (
           <button key={f} role="radio" aria-checked={filter === f} onClick={() => setFilter(f)}
-            className={`flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-bold transition ${filter === f ? 'border-ink bg-ink text-bg' : 'border-line bg-surface text-ink-2 hover:text-ink'}`}>
-            {f !== 'All' && <span className="size-2 rounded-full" style={{ background: TEMP_VAR[f] }} />}
-            {f} <span className="tabular opacity-60">{counts[f] ?? 0}</span>
+            className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-bold transition ${filter === f ? 'border-accent bg-accent text-accent-ink' : 'border-line text-ink-2 hover:text-ink'}`}>
+            {f !== 'All' && filter !== f && <span className="size-2 rounded-full" style={{ background: TEMP_VAR[f] }} />}
+            {f} <span className="tabular opacity-75">{counts[f] ?? 0}</span>
           </button>
         ))}
       </div>
@@ -73,7 +73,7 @@ export function LeadsView() {
         <div className="mt-10 rounded-3xl border border-dashed border-line p-10 text-center">
           <p className="font-display text-2xl font-extrabold">No leads yet</p>
           <p className="mx-auto mt-2 max-w-[40ch] text-ink-2">Scan the first business card you collect. It will appear here with its score.</p>
-          <Button className="mt-6" variant="accent" icon={<CameraIcon size={20} weight="fill" />} onClick={() => setTab('scan')}>Scan a card</Button>
+          <Button className="mt-6" icon={<CameraIcon size={20} weight="fill" />} onClick={() => setTab('scan')}>Scan a card</Button>
         </div>
       ) : !shown.length ? (
         <p className="mt-10 text-center text-ink-2">No leads match. Try another search or filter.</p>
@@ -83,13 +83,14 @@ export function LeadsView() {
             <li key={l.id}>
               {open === l.id ? <div className="h-[84px] rounded-2xl bg-sunken" /> : (
                 <motion.button layoutId={'lead-' + l.id} onClick={() => setOpen(l.id)}
-                  className="flex w-full items-center gap-4 rounded-2xl border border-line bg-surface p-3 pr-4 text-left transition-colors hover:border-ink-3">
+                  className="flex w-full items-center gap-4 rounded-2xl bg-surface p-3 pr-4 text-left transition-colors hover:bg-sunken">
                   <FitRing fit={l.fit} temp={l.temp} />
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 lg:max-w-xs">
                     <span className="block truncate font-bold">{l.name || l.company || 'Unread photo'}</span>
-                    <span className="block truncate text-sm text-ink-2">{[l.job_title, l.company].filter(Boolean).join(' at ') || l.why}</span>
+                    <span className="block truncate text-sm text-ink-2">{[l.job_title, l.company].filter(Boolean).join(' at ') || <span className="lg:hidden">{l.why}</span>}</span>
                   </span>
-                  <span className="shrink-0 text-right text-sm">
+                  <span className="hidden min-w-0 flex-1 text-sm text-ink-2 lg:line-clamp-2">{l.why}</span>
+                  <span className="shrink-0 text-right text-sm lg:w-28">
                     <span className="block font-bold" style={{ color: TEMP_VAR[l.temp] }}>{l.temp}</span>
                     <span className="block text-ink-3">{ago(l.createdAt, now)}</span>
                   </span>

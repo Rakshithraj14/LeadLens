@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useApp } from '../app/ctx'
 import { aiErrorText } from '../core/ai'
+import { devicePhoto, onDevice } from '../core/device'
 import { waLink, type Lead } from '../core/lead'
 import { Button, Field, FitRing, Notice, TEMP_VAR, TempBadge, ago } from '../ui/kit'
 
@@ -11,7 +12,7 @@ const href = (u: string) => (/^https?:\/\//i.test(u) ? u : 'https://' + u)
 function Action({ href: h, icon, label }: { href: string; icon: ReactNode; label: string }) {
   if (!h) return null
   return (
-    <a href={h} target={h.startsWith('http') ? '_blank' : undefined} rel="noreferrer"
+    <a href={h} target={/^(http|blob:)/.test(h) ? '_blank' : undefined} rel="noreferrer"
       className="flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-1 rounded-xl bg-sunken px-2 text-xs font-bold text-ink-2 hover:text-ink">
       {icon}{label}
     </a>
@@ -23,14 +24,27 @@ const FIELDS: [keyof Lead, string, string?][] = [
   ['website', 'Website', 'url'], ['linkedin', 'LinkedIn', 'url'], ['city_country', 'City and country'], ['industry', 'Industry'], ['company_size', 'Company size'],
 ]
 
+/** A link that opens the photo. Photos on this device need a temporary address. */
+function usePhoto(photo: string) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    if (!onDevice(photo)) { setUrl(photo); return }
+    let made = '', gone = false
+    void devicePhoto(photo).then((b) => { if (b && !gone) setUrl(made = URL.createObjectURL(b)) }, () => {})
+    return () => { gone = true; setUrl(''); if (made) URL.revokeObjectURL(made) }
+  }, [photo])
+  return url
+}
+
 function Sheet({ lead }: { lead: Lead }) {
-  const { setOpen, saveLead, deleteLead, rescore, profile, demo } = useApp()
+  const { setOpen, saveLead, deleteLead, rescore, profile } = useApp()
   const [d, setD] = useState(lead)
   const [busy, setBusy] = useState<'' | 'save' | 'score' | 'delete'>('')
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const [confirm, setConfirm] = useState(false)
   const [why, setWhy] = useState(false)
   const typeId = useId()
+  const photo = usePhoto(d.photo)
   const close = useRef<HTMLButtonElement>(null)
   const dirty = JSON.stringify(d) !== JSON.stringify(lead)
 
@@ -55,7 +69,7 @@ function Sheet({ lead }: { lead: Lead }) {
         setMsg({ tone: 'ok', text: `Re-scored: ${s.fit} out of 100, ${s.temp}.` })
       } else {
         await saveLead(d)
-        setMsg({ tone: 'ok', text: 'Changes saved to your sheet.' })
+        setMsg({ tone: 'ok', text: 'Changes saved.' })
       }
     } catch (e) {
       setMsg({ tone: 'error', text: kind === 'score' ? aiErrorText(e) : e instanceof Error ? e.message : 'Could not save. Try again.' })
@@ -67,26 +81,26 @@ function Sheet({ lead }: { lead: Lead }) {
 
   return (
     <motion.div layoutId={'lead-' + lead.id} role="dialog" aria-modal aria-labelledby="lead-title"
-      className="fixed inset-x-0 bottom-0 z-50 flex max-h-[94dvh] flex-col overflow-hidden rounded-t-[28px] bg-bg shadow-2xl lg:inset-y-3 lg:left-auto lg:right-3 lg:max-h-none lg:w-[520px] lg:rounded-[28px]"
+      className="fixed inset-x-0 bottom-0 z-50 flex max-h-[94dvh] flex-col overflow-hidden rounded-t-2xl bg-bg shadow-2xl lg:inset-y-3 lg:left-auto lg:right-3 lg:max-h-none lg:w-[520px] lg:rounded-2xl"
       transition={{ type: 'spring', bounce: 0.12, duration: 0.5 }}>
       <div className="flex items-start gap-4 border-b border-line p-5">
         <FitRing fit={d.fit} temp={d.temp} size={64} />
         <div className="min-w-0 flex-1">
           <h2 id="lead-title" className="font-display text-2xl font-extrabold leading-tight">{d.name || d.company || 'Unread photo'}</h2>
           <p className="text-ink-2">{[d.job_title, d.company].filter(Boolean).join(' at ')}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-3"><TempBadge temp={d.temp} /> {d.lead_type} <span aria-hidden>/</span> {ago(d.createdAt)}{d.by ? ` by ${d.by}` : ''}</div>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-3"><TempBadge temp={d.temp} /> <span>{d.lead_type},</span> <span>{ago(d.createdAt)}{d.by ? ` by ${d.by}` : ''}</span></div>
         </div>
         <button ref={close} onClick={() => setOpen(null)} aria-label="Close" className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-2 hover:bg-sunken"><XIcon size={22} /></button>
       </div>
 
       <div className="flex-1 overflow-y-auto p-5">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Action href={phone ? 'tel:' + phone.replace(/[^\d+]/g, '') : ''} icon={<PhoneIcon size={22} />} label="Call" />
           <Action href={waLink(d.phone)} icon={<WhatsappLogoIcon size={22} />} label="WhatsApp" />
           <Action href={d.email ? 'mailto:' + d.email : ''} icon={<EnvelopeSimpleIcon size={22} />} label="Email" />
           <Action href={d.website ? href(d.website) : ''} icon={<GlobeIcon size={22} />} label="Website" />
           <Action href={d.linkedin ? href(d.linkedin) : ''} icon={<LinkedinLogoIcon size={22} />} label="LinkedIn" />
-          <Action href={d.photo} icon={<ImageIcon size={22} />} label="Photo" />
+          <Action href={photo} icon={<ImageIcon size={22} />} label="Photo" />
         </div>
 
         {d.why && <p className="mt-5 text-lg leading-snug">{d.why}</p>}
@@ -130,8 +144,9 @@ function Sheet({ lead }: { lead: Lead }) {
           </label>
           <Field multiline label="Notes" placeholder="What you talked about, what they asked for" value={d.notes} onChange={set('notes')} />
           <Field label="Follow up on" type="date" value={d.follow_up} onChange={set('follow_up')} />
-          {d.photo && !demo && (
-            <a href={d.photo} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-bold text-ink-2 underline underline-offset-4">
+          {photo.startsWith('blob:') && <img src={photo} alt="The scanned photo" className="w-full rounded-xl" />}
+          {photo.startsWith('http') && (
+            <a href={photo} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-bold text-ink-2 underline underline-offset-4">
               Open the original photo in Drive <ArrowSquareOutIcon size={14} />
             </a>
           )}

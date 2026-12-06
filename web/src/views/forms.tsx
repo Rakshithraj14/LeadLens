@@ -184,7 +184,7 @@ export function CriteriaEditor({ criteria, set, leadTypes, setLeadTypes, ai, dra
     <div className="grid gap-4">
       {ai && draft && (
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="accent" icon={<SparkleIcon weight="fill" size={18} />} busy={busy} onClick={suggest}>
+          <Button variant="ghost" icon={<SparkleIcon weight="fill" size={18} />} busy={busy} onClick={suggest}>
             {busy ? 'Writing criteria for your business' : 'Suggest criteria for my business'}
           </Button>
           <Button variant="quiet" onClick={() => { set(DEFAULT_CRITERIA); setLeadTypes(DEFAULT_LEAD_TYPES) }}>Use the defaults</Button>
@@ -192,6 +192,12 @@ export function CriteriaEditor({ criteria, set, leadTypes, setLeadTypes, ai, dra
       )}
       {err && <Notice tone="error">{err}</Notice>}
       <fieldset disabled={busy} className={`grid gap-4 transition ${busy ? 'opacity-50' : ''}`}>
+      <div>
+        <div className="flex h-3 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+          {criteria.filter((c) => c.max > 0).map((c, i) => <span key={c.key} className="h-full bg-accent transition-all" style={{ flexGrow: c.max, flexBasis: 0, opacity: Math.max(0.25, 1 - i * 0.15) }} />)}
+        </div>
+        <p className={`tabular mt-2 text-sm font-bold ${total === 100 ? 'text-ok' : 'text-danger'}`} aria-live="polite">Weights total {total} of 100</p>
+      </div>
       <ul className="grid gap-3">
         {criteria.map((c, i) => (
           <li key={c.key} className="rounded-2xl border border-line bg-surface p-4">
@@ -199,7 +205,7 @@ export function CriteriaEditor({ criteria, set, leadTypes, setLeadTypes, ai, dra
               <Field className="flex-1" label="Criterion" value={c.label} onChange={(e) => upd(i, { label: e.target.value })} />
               <Field className="w-24" label="Weight" type="number" min={1} max={100} inputMode="numeric" value={String(c.max)} onChange={(e) => upd(i, { max: Math.round(Number(e.target.value) || 0) })} />
               <button onClick={() => set(criteria.filter((_, j) => j !== i))} disabled={c.key === 'region' || criteria.length < 2}
-                aria-label={`Remove ${c.label}`} className="mb-1 grid size-11 place-items-center rounded-xl text-ink-3 hover:bg-sunken hover:text-hot disabled:opacity-30">
+                aria-label={`Remove ${c.label}`} className="mb-1 grid size-11 place-items-center rounded-xl text-ink-3 hover:bg-sunken hover:text-danger disabled:opacity-30">
                 <TrashIcon size={20} />
               </button>
             </div>
@@ -208,12 +214,7 @@ export function CriteriaEditor({ criteria, set, leadTypes, setLeadTypes, ai, dra
           </li>
         ))}
       </ul>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" icon={<PlusIcon size={18} />} onClick={() => set([...criteria, { key: 'c_' + Date.now().toString(36), label: 'New criterion', max: 0, guide: '' }])}>Add criterion</Button>
-        <span className={`tabular text-sm font-bold ${total === 100 ? 'text-ok' : 'text-hot'}`} aria-live="polite">
-          Weights total {total} of 100
-        </span>
-      </div>
+      <div><Button variant="ghost" icon={<PlusIcon size={18} />} onClick={() => set([...criteria, { key: 'c_' + Date.now().toString(36), label: 'New criterion', max: 0, guide: '' }])}>Add criterion</Button></div>
       <Field label="Lead types" hint="Comma separated. Not relevant is always included."
         value={typesText ?? leadTypes.filter((t) => t !== NOT_RELEVANT).join(', ')} onBlur={() => setTypesText(null)}
         onChange={(e) => { setTypesText(e.target.value); setLeadTypes([...e.target.value.split(',').map((t) => t.trim()).filter((t) => t && t !== NOT_RELEVANT), NOT_RELEVANT]) }} />

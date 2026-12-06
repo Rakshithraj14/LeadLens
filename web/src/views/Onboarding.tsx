@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, ArrowRightIcon } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { AiSettings } from '../core/ai'
 import { DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, type Criterion, type Profile } from '../core/profile'
 import { Logo } from '../ui/Logo'
@@ -24,6 +24,7 @@ export function Onboarding({ initial, ai, setAi, onDone, userName }: {
   const [aiOk, setAiOk] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  useEffect(() => { scrollTo(0, 0) }, [step])
 
   async function next() {
     setError('')

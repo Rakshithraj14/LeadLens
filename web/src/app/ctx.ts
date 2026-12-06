@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react'
 import type { AiSettings } from '../core/ai'
 import type { Lead, Source } from '../core/lead'
 import type { Profile } from '../core/profile'
+import type { StorageChoice } from '../core/storage'
 import type { LeadStore } from '../core/store'
 
 export type JobStatus = 'saving' | 'reading' | 'scoring' | 'filing' | 'done' | 'failed'
@@ -31,7 +32,11 @@ export interface App {
   rescore(l: Lead): Promise<Lead>
   tab: Tab
   setTab(t: Tab): void
-  signOut(): void
+  leaveDemo(): void
+  rename(name: string): void
+  choice: StorageChoice
+  /** Switch where leads are saved. Resolves with a sentence to show the user. */
+  connect(c: StorageChoice): Promise<string>
 }
 
 export const AppCtx = createContext<App | null>(null)
@@ -49,6 +54,11 @@ export function storeAi(a: AiSettings) {
   try { localStorage.setItem(AI_KEY, JSON.stringify(a)) } catch { /* private mode: kept for this session only */ }
 }
 
+const NAME = 'leadlens.name'
+export const savedName = () => { try { return localStorage.getItem(NAME) ?? '' } catch { return '' } }
+export const saveName = (n: string) => { try { localStorage.setItem(NAME, n.trim()) } catch { /* ignore */ } }
+
+/** Dark is the default, to match the logo. index.html applies the saved theme before first paint. */
 export type Theme = 'system' | 'light' | 'dark'
 export function applyTheme(t: Theme) {
   if (t === 'system') delete document.documentElement.dataset.theme
@@ -56,5 +66,5 @@ export function applyTheme(t: Theme) {
   try { localStorage.setItem('leadlens.theme', t) } catch { /* ignore */ }
 }
 export function savedTheme(): Theme {
-  try { return (localStorage.getItem('leadlens.theme') as Theme) || 'system' } catch { return 'system' }
+  try { return (localStorage.getItem('leadlens.theme') as Theme) || 'dark' } catch { return 'dark' }
 }

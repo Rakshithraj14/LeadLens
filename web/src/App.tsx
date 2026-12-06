@@ -1,17 +1,20 @@
-import { CameraIcon, GearSixIcon, ListBulletsIcon, TableIcon } from '@phosphor-icons/react'
+import { ApertureIcon, DeviceMobileIcon, GearSixIcon, ListBulletsIcon, TableIcon, type Icon } from '@phosphor-icons/react'
 import { MotionConfig, motion } from 'motion/react'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AppCtx, applyTheme, loadAi, savedTheme, storeAi, type App as AppT, type Job, type Tab, type User } from './app/ctx'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AppCtx, loadAi, saveName, savedName, storeAi, type App as AppT, type Job, type Tab, type User } from './app/ctx'
 import { AiError, AiSettings, aiErrorText } from './core/ai'
 import { DemoStore, demoScan } from './core/demo'
+import { DeviceStore } from './core/device'
 import * as google from './core/google'
 import { emptyLead, newId, type Lead, type Source } from './core/lead'
 import { readAndScore, rescore as rescoreLead } from './core/pipeline'
 import type { Profile } from './core/profile'
-import { Store, type LeadStore } from './core/store'
+import { copyLeads, loadChoice, makeStore, rememberChoice, type StorageChoice } from './core/storage'
+import type { LeadStore } from './core/store'
 import { preparePhoto } from './lib/image'
 import { Intro } from './ui/Intro'
-import { Logo } from './ui/Logo'
+import { Logo, Mark } from './ui/Logo'
+import { Button, Notice } from './ui/kit'
 import { LeadSheet } from './views/LeadSheet'
 import { LeadsView } from './views/Leads'
 import { Onboarding } from './views/Onboarding'
@@ -19,17 +22,15 @@ import { ScanView } from './views/Scan'
 import { SettingsView } from './views/Settings'
 import { Welcome } from './views/Welcome'
 
-type Phase = 'boot' | 'welcome' | 'onboarding' | 'ready'
-const REMEMBER = 'leadlens.google'
-const remembered = () => { try { return localStorage.getItem(REMEMBER) === '1' } catch { return false } }
-const remember = (on: boolean) => { try { if (on) localStorage.setItem(REMEMBER, '1'); else localStorage.removeItem(REMEMBER) } catch { /* ignore */ } }
-const demoUser: User = { name: 'You', email: '', picture: '' }
+type Phase = 'boot' | 'welcome' | 'stuck' | 'onboarding' | 'ready'
+const nobody = (): User => ({ name: savedName() || 'You', email: '', picture: '' })
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>('boot')
   const [store, setStore] = useState<LeadStore | null>(null)
+  const [choice, setChoice] = useState<StorageChoice>({ kind: 'device' })
   const [profile, setProfile] = useState<Profile | null>(null)
-  const [user, setUser] = useState<User>(demoUser)
+  const [user, setUser] = useState<User>(nobody)
   const [demo, setDemo] = useState(false)
   const [ai, setAiState] = useState<AiSettings>(() => {
     const r = AiSettings.safeParse(loadAi())
@@ -38,63 +39,116 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  useEffect(() => { applyTheme(savedTheme()) }, [])
-
   const setAi = useCallback((a: AiSettings) => { setAiState(a); storeAi(a) }, [])
+  const rename = useCallback((name: string) => { saveName(name); setUser((u) => ({ ...u, name: name.trim() || 'You' })) }, [])
 
-  const enter = useCallback(async (s: LeadStore, isDemo: boolean) => {
-    await s.open()
-    setStore(s); setDemo(isDemo); setProfile(s.profile)
-    setPhase(s.profile ? 'ready' : 'onboarding')
+  /** Open a storage choice without switching to it yet, so a failure leaves everything as it was. */
+  const openStore = useCallback(async (c: StorageChoice, interactive: boolean) => {
+    let who = nobody()
+    if (c.kind === 'google') {
+      google.setClientId(c.clientId)
+      await google.signIn(interactive)
+      who = await google.me()
+    }
+    const next = makeStore(c)
+    await next.open()
+    return { next, who }
   }, [])
 
-  const startDemo = useCallback(() => { setUser(demoUser); void enter(new DemoStore(), true) }, [enter])
+  const enter = useCallback((c: StorageChoice, next: LeadStore, who: User) => {
+    rememberChoice(c)
+    setChoice(c); setStore(next); setUser(who); setDemo(false); setProfile(next.profile)
+  }, [])
 
-  const startGoogle = useCallback(async (interactive: boolean) => {
+  /** Start from the welcome screen, or reopen what this browser used last time. */
+  const start = useCallback(async (c: StorageChoice, interactive: boolean) => {
     setBusy(true); setError('')
     try {
-      await google.signIn(interactive)
-      remember(true)
-      const me = await google.me()
-      setUser({ name: me.name, email: me.email, picture: me.picture })
-      await enter(new Store(), false)
+      const { next, who } = await openStore(c, interactive)
+      enter(c, next, who)
+      setPhase(next.profile ? 'ready' : 'onboarding')
+      return true
     } catch (e) {
-      setError(interactive ? (e instanceof Error ? e.message : 'Google sign-in failed. Try again.') : '')
-      setPhase('welcome')
+      setError(e instanceof Error ? e.message : 'Could not open your leads. Try again.')
+      return false
     } finally { setBusy(false) }
-  }, [enter])
+  }, [openStore, enter])
+
+  /** Switch storage from Settings. Leads on this device are copied into the sheet. */
+  const connect = useCallback(async (c: StorageChoice): Promise<string> => {
+    if (demo) throw new Error('The demo saves nothing. Leave the demo to choose where leads are saved.')
+    const { next, who } = await openStore(c, true)
+    if (!next.profile && profile) await next.saveProfile(profile)
+    let note = c.kind === 'device' ? 'New leads are saved on this device.' : 'Connected. New leads go to your sheet.'
+    if (store instanceof DeviceStore && c.kind !== 'device') {
+      const { added, photosLeft } = await copyLeads(store, next)
+      if (added) note += ` ${added} ${added === 1 ? 'lead' : 'leads'} copied from this device.`
+      if (photosLeft) note += ` ${photosLeft} ${photosLeft === 1 ? 'photo' : 'photos'} could not be copied and stayed on this device.`
+    }
+    if (choice.kind === 'google' && c.kind !== 'google') google.signOut()
+    enter(c, next, who)
+    return note
+  }, [demo, openStore, enter, store, profile, choice])
+
+  const startDemo = useCallback(() => {
+    const s = new DemoStore()
+    setStore(s); setDemo(true); setUser({ name: 'You', email: '', picture: '' }); setChoice({ kind: 'device' }); setProfile(s.profile); setPhase('ready')
+  }, [])
+
+  const boot = useCallback(() => {
+    const saved = loadChoice()
+    if (!saved) setPhase('welcome')
+    else void start(saved, false).then((ok) => { if (!ok) setPhase('stuck') })
+  }, [start])
 
   useEffect(() => {
     if (new URLSearchParams(location.search).has('demo')) startDemo()
-    else if (google.googleConfigured() && remembered()) void startGoogle(false)
-    else setPhase('welcome')
-  }, [startDemo, startGoogle])
+    else boot()
+  }, [startDemo, boot])
 
-  const signOut = useCallback(() => {
-    if (!demo) { google.signOut(); remember(false) }
-    setStore(null); setProfile(null); setPhase('welcome')
-    if (demo) history.replaceState(null, '', location.pathname)
-  }, [demo])
+  const leaveDemo = useCallback(() => {
+    history.replaceState(null, '', location.pathname)
+    setStore(null); setProfile(null); setDemo(false); setPhase('boot')
+    boot()
+  }, [boot])
 
   return (
     <MotionConfig reducedMotion="user">
       <Intro />
-      {phase === 'boot' && <div className="grid min-h-dvh place-items-center"><Logo className="animate-pulse" /></div>}
-      {phase === 'welcome' && <Welcome onGoogle={() => startGoogle(true)} onDemo={startDemo} busy={busy} error={error} googleReady={google.googleConfigured()} />}
+      {phase === 'boot' && <div className="grid min-h-dvh place-items-center" role="status" aria-label="Opening your leads"><Mark size={64} className="animate-pulse" /></div>}
+      {phase === 'welcome' && (
+        <Welcome onStart={() => start({ kind: 'device' }, true)} onConnect={(c) => start(c, true)} onDemo={startDemo} busy={busy} error={error} clearError={() => setError('')} />
+      )}
+      {phase === 'stuck' && <Stuck error={error} busy={busy} retry={() => start(loadChoice() ?? { kind: 'device' }, true)} useDevice={() => start({ kind: 'device' }, true)} />}
       {phase === 'onboarding' && store && (
-        <Onboarding initial={profile} ai={ai} setAi={setAi} userName={user.email || user.name}
+        <Onboarding initial={profile} ai={ai} setAi={setAi} userName={user.email}
           onDone={async (p) => { await store.saveProfile(p); setProfile(p); setPhase('ready') }} />
       )}
       {phase === 'ready' && store && profile && (
-        <Ready store={store} profile={profile} setProfile={setProfile} ai={ai} setAi={setAi} user={user} demo={demo} signOut={signOut} />
+        <Ready store={store} profile={profile} setProfile={setProfile} ai={ai} setAi={setAi} user={user} rename={rename} demo={demo} leaveDemo={leaveDemo} choice={choice} connect={connect} />
       )}
     </MotionConfig>
   )
 }
 
-function Ready({ store, profile, setProfile, ai, setAi, user, demo, signOut }: {
+/** The saved sheet did not open. Never fall back silently: new leads would land somewhere unexpected. */
+function Stuck({ error, busy, retry, useDevice }: { error: string; busy: boolean; retry: () => void; useDevice: () => void }) {
+  return (
+    <main className="mx-auto grid min-h-dvh max-w-md content-center gap-6 px-6">
+      <Logo />
+      <h1 className="font-display text-3xl font-extrabold tracking-[-0.02em]">Your sheet did not open</h1>
+      <Notice tone="error">{error}</Notice>
+      <div className="flex flex-wrap gap-3">
+        <Button onClick={retry} busy={busy}>Try again</Button>
+        <Button variant="ghost" onClick={useDevice} disabled={busy}>Save on this device</Button>
+      </div>
+    </main>
+  )
+}
+
+function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leaveDemo, choice, connect }: {
   store: LeadStore; profile: Profile; setProfile: (p: Profile) => void; ai: AiSettings; setAi: (a: AiSettings) => void
-  user: User; demo: boolean; signOut: () => void
+  user: User; rename: (n: string) => void; demo: boolean; leaveDemo: () => void; choice: StorageChoice; connect: (c: StorageChoice) => Promise<string>
 }) {
   const [leads, setLeads] = useState<Lead[]>([])
   const [loading, setLoading] = useState(true)
@@ -105,8 +159,11 @@ function Ready({ store, profile, setProfile, ai, setAi, user, demo, signOut }: {
   const live = useRef({ profile, ai })
   useEffect(() => { live.current = { profile, ai } }, [profile, ai])
 
+  const [listError, setListError] = useState('')
   const refresh = useCallback(async () => {
-    try { setLeads(await store.list()) } finally { setLoading(false) }
+    try { setLeads(await store.list()); setListError('') }
+    catch (e) { setListError(e instanceof Error ? e.message : 'Could not load your leads.') }
+    finally { setLoading(false) }
   }, [store])
   useEffect(() => { void refresh() }, [refresh])
 
@@ -146,7 +203,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, demo, signOut }: {
   }, [store, demo, user.name, setAi, refresh])
 
   const app: AppT = useMemo(() => ({
-    demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, setOpen, tab, setTab, signOut,
+    demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, setOpen, tab, setTab, leaveDemo, rename, choice, connect,
     saveProfile: async (p) => { await store.saveProfile(p); setProfile(p) },
     scan: (file, source) => {
       const id = newId()
@@ -166,65 +223,64 @@ function Ready({ store, profile, setProfile, ai, setAi, user, demo, signOut }: {
       setLeads((ls) => ls.filter((x) => x.id !== id))
       setJobs((js) => js.map((j) => ({ ...j, leads: j.leads?.filter((x) => x.id !== id) })))
     },
-    rescore: (l) => (demo ? Promise.reject(new Error('Re-scoring is not available in the demo. Sign in and add your AI key to use it.')) : rescoreLead(profile, ai, l)),
-  }), [demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, tab, signOut, setProfile, run])
+    rescore: (l) => (demo ? Promise.reject(new Error('Re-scoring is not available in the demo. Leave the demo and add your AI key to use it.')) : rescoreLead(profile, ai, l)),
+  }), [demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, tab, leaveDemo, rename, choice, connect, setProfile, run])
 
   const active = jobs.filter((j) => j.status !== 'done' && j.status !== 'failed').length
-  const nav: { id: Tab; label: string; icon: ReactNode; badge?: number }[] = [
-    { id: 'scan', label: 'Scan', icon: <CameraIcon size={24} />, badge: active },
-    { id: 'leads', label: 'Leads', icon: <ListBulletsIcon size={24} /> },
-    { id: 'settings', label: 'Settings', icon: <GearSixIcon size={24} /> },
+  const nav: { id: Tab; label: string; Icon: Icon }[] = [
+    { id: 'leads', label: 'Leads', Icon: ListBulletsIcon },
+    { id: 'scan', label: 'Scan', Icon: ApertureIcon },
+    { id: 'settings', label: 'Settings', Icon: GearSixIcon },
   ]
+  const go = (t: Tab) => { setTab(t); scrollTo(0, 0) }
 
   return (
     <AppCtx.Provider value={app}>
-      <div className="min-h-dvh lg:pl-64">
-        <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-surface p-5 lg:flex">
-          <Logo />
-          <nav className="mt-10 grid gap-1" aria-label="Main">
-            {nav.map((n) => (
-              <button key={n.id} onClick={() => setTab(n.id)} aria-current={tab === n.id ? 'page' : undefined}
-                className={`relative flex min-h-12 items-center gap-3 rounded-xl px-3 font-bold transition ${tab === n.id ? 'text-ink' : 'text-ink-3 hover:text-ink'}`}>
-                {tab === n.id && <motion.span layoutId="rail" className="absolute inset-0 rounded-xl bg-sunken" />}
-                <span className="relative flex items-center gap-3">{n.icon}{n.label}</span>
-                {!!n.badge && <span className="tabular relative ml-auto rounded-full bg-accent px-2 text-sm text-accent-ink">{n.badge}</span>}
-              </button>
-            ))}
-          </nav>
-          <div className="mt-auto grid gap-3 text-sm">
-            {store.url && <a href={store.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 font-bold text-ink-2 hover:text-ink"><TableIcon size={20} /> Open my sheet</a>}
-            <p className="truncate text-ink-3">{demo ? 'Demo, sample data' : user.email}</p>
+      <div className="min-h-dvh">
+        <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur">
+          <div className="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto] items-center gap-4 px-4 md:grid-cols-[1fr_auto_1fr] md:px-8">
+            <Logo />
+            <nav aria-label="Main" className="hidden gap-1 md:flex">
+              {nav.map(({ id, label, Icon }) => (
+                <button key={id} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined}
+                  className={`relative flex min-h-11 items-center gap-2 rounded-xl px-4 font-bold transition-colors ${tab === id ? 'text-ink' : 'text-ink-3 hover:text-ink'}`}>
+                  {tab === id && <motion.span layoutId="topnav" className="absolute inset-0 rounded-xl bg-sunken" transition={{ type: 'spring', bounce: 0.15, duration: 0.4 }} />}
+                  <Icon size={20} weight={tab === id ? 'fill' : 'regular'} className={`relative ${tab === id ? 'text-accent' : ''}`} />
+                  <span className="relative">{label}</span>
+                  {id === 'scan' && !!active && <span className="tabular relative rounded-full bg-accent px-1.5 text-xs text-accent-ink">{active}</span>}
+                </button>
+              ))}
+            </nav>
+            <div className="justify-self-end text-sm font-bold text-ink-2">
+              {store.url
+                ? <a href={store.url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center gap-2 rounded-xl px-3 hover:bg-sunken hover:text-ink"><TableIcon size={20} /> Open sheet</a>
+                : demo
+                  ? <button onClick={leaveDemo} className="min-h-11 rounded-xl px-3 hover:bg-sunken hover:text-ink">Leave demo</button>
+                  : <button onClick={() => go('settings')} className="flex min-h-11 items-center gap-2 rounded-xl px-3 hover:bg-sunken hover:text-ink"><DeviceMobileIcon size={20} /> On this device</button>}
+            </div>
           </div>
-        </aside>
-
-        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-bg/85 px-4 py-3 backdrop-blur lg:hidden">
-          <Logo />
-          {store.url
-            ? <a href={store.url} target="_blank" rel="noreferrer" aria-label="Open my leads sheet" className="grid size-11 place-items-center rounded-xl text-ink-2 hover:bg-sunken"><TableIcon size={24} /></a>
-            : user.picture && <img src={user.picture} alt="" className="size-9 rounded-full" />}
         </header>
 
-        {demo && (
-          <div className="flex items-center justify-between gap-4 bg-brand px-4 py-1 text-sm text-brand-ink lg:px-10">
-            <span>Demo: scans return made-up results and nothing is saved.</span>
-            <button className="min-h-11 shrink-0 font-bold text-accent underline underline-offset-4" onClick={signOut}>Leave demo</button>
-          </div>
-        )}
-
-        <main className="px-4 pb-32 pt-6 lg:px-10 lg:pb-12 lg:pt-10">
+        <main className="mx-auto max-w-6xl px-4 pb-32 pt-6 md:px-8 md:pb-16 md:pt-10">
+          {demo && <p className="mb-5 text-sm text-ink-3">Demo: scans return made-up results and nothing is saved.</p>}
+          {listError && <div className="mb-5"><Notice tone="error" action={<button className="font-bold underline underline-offset-4" onClick={() => void refresh()}>Try again</button>}>{listError}</Notice></div>}
           {tab === 'scan' && <ScanView />}
           {tab === 'leads' && <LeadsView />}
           {tab === 'settings' && <SettingsView />}
         </main>
 
-        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-          <div className="mx-auto flex max-w-md">
-            {nav.map((n) => (
-              <button key={n.id} onClick={() => setTab(n.id)} aria-current={tab === n.id ? 'page' : undefined}
-                className={`relative flex min-h-16 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-bold ${tab === n.id ? 'text-ink' : 'text-ink-3'}`}>
-                {tab === n.id && <motion.span layoutId="tabbar" className="absolute top-0 h-1 w-10 rounded-b-full bg-accent" />}
-                <span className="relative">{n.icon}{!!n.badge && <span className="tabular absolute -right-3 -top-1 min-w-5 rounded-full bg-accent px-1 text-[11px] text-accent-ink">{n.badge}</span>}</span>
-                {n.label}
+        <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
+          <div className="mx-auto grid h-16 max-w-md grid-cols-3">
+            {nav.map(({ id, label, Icon }) => (
+              <button key={id} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined}
+                className={`relative flex flex-col items-center justify-end gap-0.5 pb-2 text-xs font-bold ${tab === id ? 'text-ink' : 'text-ink-3'}`}>
+                {id === 'scan' ? (
+                  <span className={`absolute -top-5 grid size-14 place-items-center rounded-full ring-[6px] ring-bg transition-colors ${tab === id ? 'bg-accent text-accent-ink' : 'bg-sunken text-ink'}`}>
+                    <Icon size={30} weight="fill" />
+                    {!!active && <span className="tabular absolute -right-1 -top-1 min-w-5 rounded-full bg-ink px-1 text-[11px] text-bg">{active}</span>}
+                  </span>
+                ) : <Icon size={24} weight={tab === id ? 'fill' : 'regular'} className={tab === id ? 'text-accent' : ''} />}
+                {label}
               </button>
             ))}
           </div>

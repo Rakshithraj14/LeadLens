@@ -236,7 +236,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
 
   return (
     <AppCtx.Provider value={app}>
-      <div className="min-h-dvh">
+      <div id="shell" className="min-h-dvh">
         <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur">
           <div className="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto] items-center gap-4 px-4 md:grid-cols-[1fr_auto_1fr] md:px-8">
             <Logo />
@@ -285,8 +285,8 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
             ))}
           </div>
         </nav>
-        <LeadSheet />
       </div>
+      <LeadSheet />
     </AppCtx.Provider>
   )
 }

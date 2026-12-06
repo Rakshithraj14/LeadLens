@@ -1,6 +1,6 @@
-import { ArrowClockwiseIcon, ArrowSquareOutIcon, CaretDownIcon, EnvelopeSimpleIcon, GlobeIcon, ImageIcon, LinkedinLogoIcon, PhoneIcon, TrashIcon, WhatsappLogoIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon, ArrowSquareOutIcon, CaretDownIcon, EnvelopeSimpleIcon, GlobeIcon, LinkedinLogoIcon, PhoneIcon, TrashIcon, WhatsappLogoIcon, XIcon } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react'
 import { useApp } from '../app/ctx'
 import { aiErrorText } from '../core/ai'
 import { devicePhoto, onDevice } from '../core/device'
@@ -12,7 +12,7 @@ const href = (u: string) => (/^https?:\/\//i.test(u) ? u : 'https://' + u)
 function Action({ href: h, icon, label }: { href: string; icon: ReactNode; label: string }) {
   if (!h) return null
   return (
-    <a href={h} target={/^(http|blob:)/.test(h) ? '_blank' : undefined} rel="noreferrer"
+    <a href={h} target={/^http/.test(h) ? '_blank' : undefined} rel="noreferrer"
       className="flex min-h-14 min-w-16 flex-1 flex-col items-center justify-center gap-1 rounded-xl bg-sunken px-2 text-xs font-bold text-ink-2 hover:text-ink">
       {icon}{label}
     </a>
@@ -36,29 +36,36 @@ function usePhoto(photo: string) {
   return url
 }
 
+const LABEL = 'font-display text-lg font-extrabold'
+
 function Sheet({ lead }: { lead: Lead }) {
   const { setOpen, saveLead, deleteLead, rescore, profile } = useApp()
   const [d, setD] = useState(lead)
   const [busy, setBusy] = useState<'' | 'save' | 'score' | 'delete'>('')
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
-  const [confirm, setConfirm] = useState(false)
+  const [ask, setAsk] = useState<'' | 'delete' | 'leave'>('')
   const [why, setWhy] = useState(false)
   const typeId = useId()
   const photo = usePhoto(d.photo)
-  const close = useRef<HTMLButtonElement>(null)
-  const dirty = JSON.stringify(d) !== JSON.stringify(lead)
+  const closeBtn = useRef<HTMLButtonElement>(null)
+  const saved = JSON.stringify(lead)
+  const dirty = JSON.stringify(d) !== saved
 
-  useEffect(() => { setD(lead) }, [lead])
-  useEffect(() => { close.current?.focus() }, [])
+  // Compare by content: a list refresh makes new objects and must not wipe what is being typed.
+  useEffect(() => { setD(JSON.parse(saved) as Lead) }, [saved])
+  useEffect(() => { closeBtn.current?.focus() }, [])
+
+  const close = () => { if (busy) return; if (dirty) setAsk('leave'); else setOpen(null) }
+  const onEscape = useEffectEvent((e: KeyboardEvent) => { if (e.key === 'Escape') close() })
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(null)
+    const k = (e: KeyboardEvent) => onEscape(e)
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
-  }, [setOpen])
+  }, [])
 
-  const set = (k: keyof Lead) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value })
+  const set = (k: keyof Lead) => (e: { target: { value: string } }) => { setAsk(''); setD({ ...d, [k]: e.target.value }) }
 
-  async function act(kind: 'save' | 'score' | 'delete') {
+  async function act(kind: 'save' | 'score' | 'delete', thenClose = false) {
     setBusy(kind); setMsg(null)
     try {
       if (kind === 'delete') { await deleteLead(lead.id); setOpen(null); return }
@@ -69,115 +76,161 @@ function Sheet({ lead }: { lead: Lead }) {
         setMsg({ tone: 'ok', text: `Re-scored: ${s.fit} out of 100, ${s.temp}.` })
       } else {
         await saveLead(d)
+        if (thenClose) { setOpen(null); return }
         setMsg({ tone: 'ok', text: 'Changes saved.' })
       }
     } catch (e) {
       setMsg({ tone: 'error', text: kind === 'score' ? aiErrorText(e) : e instanceof Error ? e.message : 'Could not save. Try again.' })
-    } finally { setBusy('') }
+    } finally { setBusy(''); setAsk('') }
   }
 
-  const scored = d.temp !== 'Unscored' && d.temp !== 'Needs review'
+  const unread = d.temp === 'Needs review'
+  const scored = d.temp !== 'Unscored' && !unread
   const phone = d.phone.split('/')[0].trim()
 
+  const picture = photo.startsWith('blob:')
+    ? <img src={photo} alt="The scanned photo" className="w-full rounded-xl" />
+    : photo.startsWith('http') && (
+      <a href={photo} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-sm font-bold text-ink-2 underline underline-offset-4">
+        Open the original photo in Drive <ArrowSquareOutIcon size={14} />
+      </a>
+    )
+
+  const followUp = (
+    <section key="follow" className="grid gap-4" aria-labelledby="lead-follow">
+      <h3 id="lead-follow" className={LABEL}>Follow up</h3>
+      <Field multiline label="Notes" placeholder="What you talked about, what they asked for" value={d.notes} onChange={set('notes')} />
+      <Field label="Follow up on" type="date" value={d.follow_up} onChange={set('follow_up')} />
+    </section>
+  )
+  const details = (
+    <section key="details" className="grid gap-4 lg:grid-cols-2" aria-labelledby="lead-details">
+      <h3 id="lead-details" className={`${LABEL} lg:col-span-2`}>Details</h3>
+      {FIELDS.map(([k, label, type]) => <Field key={k} label={label} type={type ?? 'text'} value={String(d[k] ?? '')} onChange={set(k)} />)}
+      <Field className="lg:col-span-2" multiline label="What they work on" value={d.works_on} onChange={set('works_on')} />
+      <label htmlFor={typeId} className="block lg:col-span-2">
+        <span className="mb-1.5 block text-sm font-bold text-ink-2">Lead type</span>
+        <select id={typeId} value={d.lead_type} onChange={set('lead_type')} className="w-full rounded-xl border border-line bg-surface px-4 py-3 outline-none focus:border-accent">
+          {[...new Set([...profile.leadTypes, d.lead_type])].map((t) => <option key={t}>{t}</option>)}
+        </select>
+      </label>
+    </section>
+  )
+
   return (
-    <motion.div layoutId={'lead-' + lead.id} role="dialog" aria-modal aria-labelledby="lead-title"
-      className="fixed inset-x-0 bottom-0 z-50 flex max-h-[94dvh] flex-col overflow-hidden rounded-t-2xl bg-bg shadow-2xl lg:inset-y-3 lg:left-auto lg:right-3 lg:max-h-none lg:w-[520px] lg:rounded-2xl"
-      transition={{ type: 'spring', bounce: 0.12, duration: 0.5 }}>
-      <div className="flex items-start gap-4 border-b border-line p-5">
-        <FitRing fit={d.fit} temp={d.temp} size={64} />
-        <div className="min-w-0 flex-1">
-          <h2 id="lead-title" className="font-display text-2xl font-extrabold leading-tight">{d.name || d.company || 'Unread photo'}</h2>
-          <p className="text-left text-ink-2">{[d.job_title, d.company].filter(Boolean).join(' at ')}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-3"><TempBadge temp={d.temp} /> <span>{d.lead_type},</span> <span>{ago(d.createdAt)}{d.by ? ` by ${d.by}` : ''}</span></div>
-        </div>
-        <button ref={close} onClick={() => setOpen(null)} aria-label="Close" className="grid size-11 shrink-0 place-items-center rounded-xl text-ink-2 hover:bg-sunken"><XIcon size={22} /></button>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-5">
-        <div className="flex flex-wrap gap-2">
-          <Action href={phone ? 'tel:' + phone.replace(/[^\d+]/g, '') : ''} icon={<PhoneIcon size={22} />} label="Call" />
-          <Action href={waLink(d.phone)} icon={<WhatsappLogoIcon size={22} />} label="WhatsApp" />
-          <Action href={d.email ? 'mailto:' + d.email : ''} icon={<EnvelopeSimpleIcon size={22} />} label="Email" />
-          <Action href={d.website ? href(d.website) : ''} icon={<GlobeIcon size={22} />} label="Website" />
-          <Action href={d.linkedin ? href(d.linkedin) : ''} icon={<LinkedinLogoIcon size={22} />} label="LinkedIn" />
-          <Action href={photo} icon={<ImageIcon size={22} />} label="Photo" />
+    <>
+      <motion.div className="fixed inset-0 z-40 bg-black/60" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close} />
+      <motion.div layoutId={'lead-' + lead.id} role="dialog" aria-modal aria-labelledby="lead-title"
+        className="fixed inset-x-0 bottom-0 z-50 flex max-h-[94dvh] flex-col overflow-hidden rounded-t-2xl bg-bg shadow-2xl ring-1 ring-line md:inset-0 md:m-auto md:h-[min(88dvh,820px)] md:w-[min(1080px,calc(100%-3rem))] md:rounded-2xl"
+        transition={{ type: 'spring', bounce: 0.1, duration: 0.45 }}>
+        <div className="flex items-start gap-4 border-b border-line p-5 md:items-center md:px-8">
+          <FitRing fit={d.fit} temp={d.temp} size={72} />
+          <div className="min-w-0 flex-1">
+            <h2 id="lead-title" className="font-display text-2xl font-extrabold leading-tight wrap-break-word md:text-3xl">{d.name || d.company || 'Unread photo'}</h2>
+            <p className="text-left text-ink-2">{[d.job_title, d.company].filter(Boolean).join(' at ')}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-3"><TempBadge temp={d.temp} /> <span>{d.lead_type && !unread ? `${d.lead_type}, ` : ''}{ago(d.createdAt)}{d.by ? ` by ${d.by}` : ''}</span></div>
+          </div>
+          <button ref={closeBtn} onClick={close} aria-label="Close" className="grid size-11 shrink-0 place-items-center self-start rounded-xl text-ink-2 hover:bg-sunken"><XIcon size={22} /></button>
         </div>
 
-        {d.why && <p className="mt-5 text-lg leading-snug">{d.why}</p>}
-        {d.pitch && <p className="mt-2 whitespace-pre-line text-ink-2">{d.pitch}</p>}
+        <div className="min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[5fr_6fr] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
+          <div className="grid content-start gap-6 p-5 md:overflow-y-auto md:border-r md:border-line md:p-8">
+            {unread && picture}
+            <div className="flex flex-wrap gap-2 empty:hidden">
+              <Action href={phone ? 'tel:' + phone.replace(/[^\d+]/g, '') : ''} icon={<PhoneIcon size={22} />} label="Call" />
+              <Action href={waLink(d.phone)} icon={<WhatsappLogoIcon size={22} />} label="WhatsApp" />
+              <Action href={d.email ? 'mailto:' + d.email : ''} icon={<EnvelopeSimpleIcon size={22} />} label="Email" />
+              <Action href={d.website ? href(d.website) : ''} icon={<GlobeIcon size={22} />} label="Website" />
+              <Action href={d.linkedin ? href(d.linkedin) : ''} icon={<LinkedinLogoIcon size={22} />} label="LinkedIn" />
+            </div>
 
-        {scored && (
-          <section className="mt-6" aria-label="Score breakdown">
-            <ul className="grid gap-3">
-              {profile.criteria.map((c) => {
-                const v = d.scores[c.key] ?? 0
-                return (
-                  <li key={c.key}>
-                    <div className="flex justify-between text-sm"><span className="font-bold">{c.label}</span><span className="tabular text-ink-3">{v} / {c.max}</span></div>
-                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-sunken">
-                      <motion.div className="h-full rounded-full" style={{ background: TEMP_VAR[d.temp] }} initial={{ width: 0 }} animate={{ width: `${(v / c.max) * 100}%` }} transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }} />
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-            {d.reasoning && (
-              <>
-                <button onClick={() => setWhy(!why)} aria-expanded={why} className="mt-3 flex min-h-11 items-center gap-1 text-sm font-bold text-ink-2 hover:text-ink">
-                  How the AI judged it <CaretDownIcon className={`transition ${why ? 'rotate-180' : ''}`} />
-                </button>
-                {why && <p className="text-sm text-ink-2">{d.reasoning}</p>}
-              </>
+            {(d.why || d.pitch) && (
+              <div>
+                {d.why && <p className="text-lg leading-snug">{d.why}</p>}
+                {d.pitch && <p className="mt-2 whitespace-pre-line text-ink-2">{d.pitch}</p>}
+              </div>
             )}
-          </section>
-        )}
 
-        <section className="mt-8 grid gap-4" aria-label="Edit lead">
-          <h3 className="font-display text-lg font-extrabold">Details</h3>
-          {FIELDS.map(([k, label, type]) => <Field key={k} label={label} type={type ?? 'text'} value={String(d[k] ?? '')} onChange={set(k)} />)}
-          <Field multiline label="What they work on" value={d.works_on} onChange={set('works_on')} />
-          <label htmlFor={typeId} className="block">
-            <span className="mb-1.5 block text-sm font-bold text-ink-2">Lead type</span>
-            <select id={typeId} value={d.lead_type} onChange={set('lead_type')} className="w-full rounded-xl border border-line bg-surface px-4 py-3 outline-none focus:border-accent">
-              {[...new Set([...profile.leadTypes, d.lead_type])].map((t) => <option key={t}>{t}</option>)}
-            </select>
-          </label>
-          <Field multiline label="Notes" placeholder="What you talked about, what they asked for" value={d.notes} onChange={set('notes')} />
-          <Field label="Follow up on" type="date" value={d.follow_up} onChange={set('follow_up')} />
-          {photo.startsWith('blob:') && <img src={photo} alt="The scanned photo" className="w-full rounded-xl" />}
-          {photo.startsWith('http') && (
-            <a href={photo} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-bold text-ink-2 underline underline-offset-4">
-              Open the original photo in Drive <ArrowSquareOutIcon size={14} />
-            </a>
-          )}
-        </section>
-      </div>
+            {scored && (
+              <section aria-label="Score breakdown">
+                <ul className="grid gap-3">
+                  {profile.criteria.map((c) => {
+                    const v = d.scores[c.key] ?? 0
+                    return (
+                      <li key={c.key}>
+                        <div className="flex justify-between text-sm"><span className="font-bold">{c.label}</span><span className="tabular text-ink-3">{v} / {c.max}</span></div>
+                        <div className="mt-1 h-2 overflow-hidden rounded-full bg-sunken">
+                          <motion.div className="h-full rounded-full" style={{ background: TEMP_VAR[d.temp] }} initial={{ width: 0 }} animate={{ width: `${(v / c.max) * 100}%` }} transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }} />
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+                {d.reasoning && (
+                  <>
+                    <button onClick={() => setWhy(!why)} aria-expanded={why} className="mt-3 flex min-h-11 items-center gap-1 text-sm font-bold text-ink-2 hover:text-ink">
+                      How the AI judged it <CaretDownIcon className={`transition ${why ? 'rotate-180' : ''}`} />
+                    </button>
+                    {why && <p className="text-sm text-ink-2">{d.reasoning}</p>}
+                  </>
+                )}
+              </section>
+            )}
+            {!unread && picture}
+          </div>
 
-      <div className="grid gap-3 border-t border-line p-4">
-        {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-        <div className="flex flex-wrap gap-2">
-          <Button className="flex-1" onClick={() => act('save')} busy={busy === 'save'} disabled={!dirty || !!busy}>Save changes</Button>
-          <Button variant="ghost" onClick={() => act('score')} busy={busy === 'score'} disabled={!!busy} icon={<ArrowClockwiseIcon size={18} />}>Re-score</Button>
-          {confirm
-            ? <Button variant="danger" onClick={() => act('delete')} busy={busy === 'delete'}>Delete for good</Button>
-            : <Button variant="quiet" onClick={() => setConfirm(true)} aria-label="Delete lead" icon={<TrashIcon size={18} />} />}
+          <div className="grid content-start gap-8 p-5 md:overflow-y-auto md:p-8">
+            {unread ? [details, followUp] : [followUp, details]}
+          </div>
         </div>
-      </div>
-    </motion.div>
+
+        <div className="grid gap-3 border-t border-line p-4 md:px-8">
+          {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+          {ask ? (
+            <div role="alertdialog" aria-labelledby="lead-ask" className="flex flex-wrap items-center justify-end gap-2">
+              <p id="lead-ask" className="w-full text-left font-bold sm:w-auto sm:flex-1">{ask === 'leave' ? 'Save your changes first?' : 'Delete this lead? This cannot be undone.'}</p>
+              {ask === 'leave' ? (
+                <>
+                  <Button variant="quiet" onClick={() => setOpen(null)} disabled={!!busy}>Discard</Button>
+                  <Button autoFocus onClick={() => act('save', true)} busy={busy === 'save'}>Save and close</Button>
+                </>
+              ) : (
+                <>
+                  <Button autoFocus variant="quiet" onClick={() => setAsk('')} disabled={!!busy}>Keep it</Button>
+                  <Button variant="danger" onClick={() => act('delete')} busy={busy === 'delete'}>Delete for good</Button>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <Button variant="quiet" className="px-4 md:-ml-4" onClick={() => setAsk('delete')} disabled={!!busy} aria-label="Delete lead" icon={<TrashIcon size={20} />} />
+              <Button variant="ghost" className="md:ml-auto" onClick={() => act('score')} busy={busy === 'score'} disabled={!!busy} icon={<ArrowClockwiseIcon size={18} />}>Re-score</Button>
+              <Button className="flex-1 md:flex-none" onClick={() => act('save')} busy={busy === 'save'} disabled={!dirty || !!busy}>Save changes</Button>
+            </div>
+          )}
+        </div>
+      </motion.div>
+    </>
   )
 }
 
 export function LeadSheet() {
-  const { open, setOpen, leads, jobs } = useApp()
+  const { open, leads, jobs } = useApp()
   const lead = leads.find((l) => l.id === open) ?? jobs.flatMap((j) => j.leads ?? []).find((l) => l.id === open)
-  return (
-    <AnimatePresence>
-      {lead && (
-        <>
-          <motion.div key="scrim" className="fixed inset-0 z-40 bg-black/45" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(null)} />
-          <Sheet key={lead.id} lead={lead} />
-        </>
-      )}
-    </AnimatePresence>
-  )
+  const id = lead?.id
+
+  // While a lead is open the page behind it cannot be scrolled or tabbed into. Closing returns focus to its row.
+  useEffect(() => {
+    const shell = document.getElementById('shell')
+    if (!id || !shell) return
+    shell.inert = true
+    document.documentElement.style.overflow = 'hidden'
+    return () => {
+      shell.inert = false
+      document.documentElement.style.overflow = ''
+      document.querySelector<HTMLElement>(`[data-lead="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
+    }
+  }, [id])
+
+  return <AnimatePresence>{lead && <Sheet key={lead.id} lead={lead} />}</AnimatePresence>
 }

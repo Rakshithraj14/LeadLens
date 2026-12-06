@@ -82,7 +82,7 @@ export function LeadsView() {
           {shown.map((l) => (
             <li key={l.id}>
               {open === l.id ? <div className="h-[84px] rounded-2xl bg-sunken" /> : (
-                <motion.button layoutId={'lead-' + l.id} onClick={() => setOpen(l.id)}
+                <motion.button layoutId={'lead-' + l.id} data-lead={l.id} onClick={() => setOpen(l.id)}
                   className="flex w-full items-center gap-4 rounded-2xl bg-surface p-3 pr-4 text-left transition-colors hover:bg-sunken">
                   <FitRing fit={l.fit} temp={l.temp} />
                   <span className="min-w-0 flex-1 lg:max-w-xs">

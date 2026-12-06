@@ -27,7 +27,7 @@ const HINT: Record<Source, string> = {
 
 export function LeadResult({ lead, onOpen }: { lead: Lead; onOpen: () => void }) {
   return (
-    <motion.button layoutId={'lead-' + lead.id} onClick={onOpen}
+    <motion.button layoutId={'lead-' + lead.id} data-lead={lead.id} onClick={onOpen}
       className="flex w-full items-start gap-4 rounded-2xl bg-surface p-4 text-left text-ink shadow-lg ring-1 ring-line">
       <FitRing fit={lead.fit} temp={lead.temp} />
       <span className="min-w-0 flex-1">
@@ -143,7 +143,7 @@ function Best() {
       <ul className="grid grid-cols-1 gap-2">
         {best.map((l) => (
           <li key={l.id}>
-            <button onClick={() => setOpen(l.id)} className="flex w-full items-center gap-3 rounded-2xl bg-surface p-3 text-left transition-colors hover:bg-sunken">
+            <button data-lead={l.id} onClick={() => setOpen(l.id)} className="flex w-full items-center gap-3 rounded-2xl bg-surface p-3 text-left transition-colors hover:bg-sunken">
               <FitRing fit={l.fit} temp={l.temp} size={44} />
               <span className="min-w-0"><span className="block truncate font-bold">{l.name || l.company}</span><span className="block truncate text-sm text-ink-2">{l.company}</span></span>
             </button>

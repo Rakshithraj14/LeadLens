@@ -4,4 +4,6 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Keep light-dark() as written: the compiled fallback breaks nested dark areas.
+  build: { cssTarget: 'chrome123' },
 })

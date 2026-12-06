@@ -4,13 +4,12 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTML
 import { useId } from 'react'
 import type { Temp } from '../core/lead'
 
-type Variant = 'primary' | 'accent' | 'ghost' | 'quiet' | 'danger'
+type Variant = 'primary' | 'ghost' | 'quiet' | 'danger'
 const VARIANT: Record<Variant, string> = {
-  primary: 'bg-brand text-brand-ink hover:brightness-110',
-  accent: 'bg-accent text-accent-ink hover:brightness-105',
+  primary: 'bg-accent text-accent-ink hover:brightness-110',
   ghost: 'border border-line bg-surface text-ink hover:bg-sunken',
   quiet: 'text-ink-2 hover:bg-sunken hover:text-ink',
-  danger: 'border border-hot/40 text-hot hover:bg-hot/10',
+  danger: 'border border-danger/40 text-danger hover:bg-danger/10',
 }
 
 export function Button({ variant = 'primary', busy, icon, children, className = '', ...rest }:
@@ -20,7 +19,7 @@ export function Button({ variant = 'primary', busy, icon, children, className = 
       {...rest}
       disabled={rest.disabled || busy}
       aria-busy={busy || undefined}
-      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 font-bold transition disabled:opacity-50 ${VARIANT[variant]} ${className}`}
+      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 font-bold whitespace-nowrap transition active:scale-[0.98] disabled:opacity-50 ${VARIANT[variant]} ${className}`}
     >
       {busy ? <CircleNotchIcon className="animate-spin" size={20} /> : icon}
       {children}
@@ -31,17 +30,25 @@ export function Button({ variant = 'primary', busy, icon, children, className = 
 export function Field({ label, hint, error, multiline, className = '', ...rest }:
   { label: string; hint?: string; error?: string; multiline?: boolean } & InputHTMLAttributes<HTMLInputElement> & TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const id = useId()
-  const cls = `w-full rounded-xl border bg-surface px-4 py-3 text-ink placeholder:text-ink-3 outline-none transition focus:border-accent ${error ? 'border-hot' : 'border-line'}`
+  const cls = `w-full rounded-xl border bg-surface px-4 py-3 text-ink placeholder:text-ink-3 outline-none transition focus:border-accent ${error ? 'border-danger' : 'border-line'}`
   return (
     <label htmlFor={id} className={`block ${className}`}>
       <span className="mb-1.5 block text-sm font-bold text-ink-2">{label}</span>
       {multiline
         ? <textarea id={id} rows={3} {...rest} className={cls + ' resize-y'} aria-invalid={!!error} aria-describedby={hint || error ? id + 'd' : undefined} />
         : <input id={id} {...rest} className={cls} aria-invalid={!!error} aria-describedby={hint || error ? id + 'd' : undefined} />}
-      {(error || hint) && <span id={id + 'd'} className={`mt-1.5 block text-sm ${error ? 'text-hot' : 'text-ink-3'}`}>{error || hint}</span>}
+      {(error || hint) && <span id={id + 'd'} className={`mt-1.5 block text-sm ${error ? 'text-danger' : 'text-ink-3'}`}>{error || hint}</span>}
     </label>
   )
 }
+
+/** The logo's corner brackets. They frame whatever is being captured. */
+export const Corners = ({ className = 'inset-4' }: { className?: string }) => (
+  <span aria-hidden className={`pointer-events-none absolute z-10 ${className}`}>
+    {['left-0 top-0 border-l-4 border-t-4 rounded-tl-xl', 'right-0 top-0 border-r-4 border-t-4 rounded-tr-xl', 'right-0 bottom-0 border-r-4 border-b-4 rounded-br-xl', 'left-0 bottom-0 border-l-4 border-b-4 rounded-bl-xl']
+      .map((c) => <span key={c} className={`absolute size-8 border-[#1da8f9] ${c}`} />)}
+  </span>
+)
 
 export const TEMP_VAR: Record<Temp, string> = {
   Hot: 'var(--hot)', Warm: 'var(--warm)', Cold: 'var(--cold)', Unscored: 'var(--ink-3)', 'Needs review': 'var(--review)',
@@ -87,7 +94,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
       {options.map((o) => (
         <button key={o.value} role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}
           className={`relative flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-bold transition ${value === o.value ? 'text-ink' : 'text-ink-3 hover:text-ink-2'}`}>
-          {value === o.value && <motion.span layoutId={'seg-' + label} className="absolute inset-0 rounded-xl bg-surface shadow-sm" transition={{ type: 'spring', bounce: 0.2, duration: 0.4 }} />}
+          {value === o.value && <motion.span layoutId={'seg-' + label} className="absolute inset-0 rounded-xl bg-raised shadow-sm" transition={{ type: 'spring', bounce: 0.2, duration: 0.4 }} />}
           <span className="relative flex items-center gap-1.5">{o.icon}{o.label}</span>
         </button>
       ))}
@@ -96,7 +103,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 }
 
 export function Notice({ tone = 'info', children, action }: { tone?: 'info' | 'error' | 'ok'; children: ReactNode; action?: ReactNode }) {
-  const color = tone === 'error' ? 'var(--hot)' : tone === 'ok' ? 'var(--ok)' : 'var(--ink-2)'
+  const color = tone === 'error' ? 'var(--danger)' : tone === 'ok' ? 'var(--ok)' : 'var(--ink-2)'
   return (
     <div role={tone === 'error' ? 'alert' : 'status'} className="flex items-start gap-3 rounded-xl border px-4 py-3 text-sm"
       style={{ borderColor: `color-mix(in oklab, ${color} 35%, transparent)`, background: `color-mix(in oklab, ${color} 8%, transparent)`, color }}>

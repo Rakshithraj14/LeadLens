@@ -35,7 +35,7 @@ A sheet's normal address cannot be used, because Google does not let an app writ
 3. Create an **OAuth client ID** of type **Web application**. Add `http://localhost:5173` and your deployed address as authorized JavaScript origins.
 4. Enter the client ID in Settings, or copy `web/.env.example` to `web/.env.local` and set `VITE_GOOGLE_CLIENT_ID` there for everyone who uses your copy. It is not a secret.
 
-LeadLens asks for the `drive.file` scope, so it can only see files it creates.
+LeadLens asks for the `drive.file` scope, so it can only see files it creates. Google access lasts about an hour and is kept in the browser, so a refresh does not sign you out. After that, one tap on **Continue with Google** renews it.
 
 ## Follow-up messages
 

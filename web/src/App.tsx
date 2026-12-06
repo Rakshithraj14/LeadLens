@@ -1,4 +1,4 @@
-import { ApertureIcon, DeviceMobileIcon, GearSixIcon, ListBulletsIcon, TableIcon, type Icon } from '@phosphor-icons/react'
+import { ApertureIcon, DeviceMobileIcon, GearSixIcon, GoogleLogoIcon, ListBulletsIcon, TableIcon, type Icon } from '@phosphor-icons/react'
 import { MotionConfig, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppCtx, invite, loadAi, saveName, savedName, storeAi, type App as AppT, type Job, type Tab, type User } from './app/ctx'
@@ -39,16 +39,17 @@ export default function App() {
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [expired, setExpired] = useState(false)
 
   const setAi = useCallback((a: AiSettings) => { setAiState(a); storeAi(a) }, [])
   const rename = useCallback((name: string) => { saveName(name); setUser((u) => ({ ...u, name: name.trim() || 'You' })) }, [])
 
   /** Open a storage choice without switching to it yet, so a failure leaves everything as it was. */
-  const openStore = useCallback(async (c: StorageChoice, interactive: boolean) => {
+  const openStore = useCallback(async (c: StorageChoice) => {
     let who = nobody()
     if (c.kind === 'google') {
       google.setClientId(c.clientId)
-      await google.signIn(interactive)
+      if (!google.signedIn()) await google.signIn()
       who = await google.me()
     }
     const next = makeStore(c)
@@ -63,14 +64,15 @@ export default function App() {
   }, [])
 
   /** Start from the welcome screen, or reopen what this browser used last time. */
-  const start = useCallback(async (c: StorageChoice, interactive: boolean) => {
+  const start = useCallback(async (c: StorageChoice) => {
     setBusy(true); setError('')
     try {
-      const { next, who } = await openStore(c, interactive)
+      const { next, who } = await openStore(c)
       enter(c, next, who)
       setPhase(next.profile ? 'ready' : 'onboarding')
       return true
     } catch (e) {
+      setExpired(e instanceof google.SignInNeeded)
       setError(e instanceof Error ? e.message : 'Could not open your leads. Try again.')
       return false
     } finally { setBusy(false) }
@@ -79,7 +81,8 @@ export default function App() {
   /** Switch storage from Settings. Leads on this device are copied into the sheet. */
   const connect = useCallback(async (c: StorageChoice): Promise<string> => {
     if (demo) throw new Error('The demo saves nothing. Leave the demo to choose where leads are saved.')
-    const { next, who } = await openStore(c, true)
+    if (c.kind === 'google') google.forget() // let the user pick the account
+    const { next, who } = await openStore(c)
     if (!next.profile && profile) await next.saveProfile(profile)
     let note = c.kind === 'device' ? 'New leads are saved on this device.' : 'Connected. New leads go to your sheet.'
     if (store instanceof DeviceStore && c.kind !== 'device') {
@@ -100,7 +103,7 @@ export default function App() {
   const boot = useCallback(() => {
     const saved = loadChoice()
     if (!saved) setPhase('welcome')
-    else void start(saved, false).then((ok) => { if (!ok) setPhase('stuck') })
+    else void start(saved).then((ok) => { if (!ok) setPhase('stuck') })
   }, [start])
 
   useEffect(() => {
@@ -119,9 +122,9 @@ export default function App() {
       <Intro />
       {phase === 'boot' && <div className="grid min-h-dvh place-items-center" role="status" aria-label="Opening your leads"><Mark size={64} className="animate-pulse" /></div>}
       {phase === 'welcome' && (
-        <Welcome onStart={() => start({ kind: 'device' }, true)} onConnect={(c) => start(c, true)} onDemo={startDemo} busy={busy} error={error} clearError={() => setError('')} />
+        <Welcome onStart={() => start({ kind: 'device' })} onConnect={start} onDemo={startDemo} busy={busy} error={error} clearError={() => setError('')} />
       )}
-      {phase === 'stuck' && <Stuck error={error} busy={busy} retry={() => start(loadChoice() ?? { kind: 'device' }, true)} useDevice={() => start({ kind: 'device' }, true)} />}
+      {phase === 'stuck' && <Stuck error={error} expired={expired} busy={busy} retry={() => start(loadChoice() ?? { kind: 'device' })} useDevice={() => start({ kind: 'device' })} />}
       {phase === 'onboarding' && store && (
         <Onboarding initial={profile} ai={ai} setAi={setAi} userName={user.email}
           onDone={async (p) => { await store.saveProfile(p); setProfile(p); setPhase('ready') }} />
@@ -134,14 +137,14 @@ export default function App() {
 }
 
 /** The saved sheet did not open. Never fall back silently: new leads would land somewhere unexpected. */
-function Stuck({ error, busy, retry, useDevice }: { error: string; busy: boolean; retry: () => void; useDevice: () => void }) {
+function Stuck({ error, expired, busy, retry, useDevice }: { error: string; expired: boolean; busy: boolean; retry: () => void; useDevice: () => void }) {
   return (
     <main className="mx-auto grid min-h-dvh max-w-md content-center gap-6 px-6">
       <Logo />
-      <h1 className="font-display text-3xl font-extrabold tracking-[-0.02em]">Your sheet did not open</h1>
-      <Notice tone="error">{error}</Notice>
+      <h1 className="font-display text-3xl font-extrabold tracking-[-0.02em]">{expired ? 'Welcome back' : 'Your sheet did not open'}</h1>
+      {expired ? <p className="text-ink-2">Google access lasts about an hour. Continue to open your sheet again. Your leads are safe in it.</p> : <Notice tone="error">{error}</Notice>}
       <div className="flex flex-wrap gap-3">
-        <Button onClick={retry} busy={busy}>Try again</Button>
+        <Button onClick={retry} busy={busy} icon={expired ? <GoogleLogoIcon size={20} weight="bold" /> : undefined}>{expired ? 'Continue with Google' : 'Try again'}</Button>
         <Button variant="ghost" onClick={useDevice} disabled={busy}>Save on this device</Button>
       </div>
     </main>
@@ -169,6 +172,16 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
   }, [store])
   useEffect(() => { void refresh() }, [refresh])
 
+  // Ask to renew Google access as soon as it runs out, not when a scan fails.
+  const [expired, setExpired] = useState(false)
+  const [renewError, setRenewError] = useState('')
+  useEffect(() => {
+    if (choice.kind !== 'google') return
+    const t = setInterval(() => setExpired(!google.signedIn()), 5000)
+    return () => { clearInterval(t); setExpired(false) }
+  }, [choice])
+  const renew = () => google.signIn().then(() => { setExpired(false); setRenewError(''); return refresh() }, (e) => setRenewError(e instanceof Error ? e.message : 'Could not sign in. Try again.'))
+
   const update = (id: string, patch: Partial<Job>) => setJobs((js) => js.map((j) => (j.id === id ? { ...j, ...patch } : j)))
 
   const run = useCallback(async (id: string) => {
@@ -179,6 +192,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
       const photo = await preparePhoto(f.file)
       let photoUrl = ''
       try { photoUrl = await store.savePhoto(id, photo.blob) } catch (e) {
+        if (e instanceof google.SignInNeeded) throw e // keep the photo: retry after signing in
         if (!navigator.onLine) throw new Error('You are offline. Tap retry when you have a connection.')
         console.warn('Photo not saved', e)
       }
@@ -267,7 +281,8 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
 
         <main className="mx-auto max-w-6xl px-4 pb-32 pt-6 md:px-8 md:pb-16 md:pt-10">
           {demo && <p className="mb-5 text-sm text-ink-3">Demo: scans return made-up results and nothing is saved.</p>}
-          {listError && <div className="mb-5"><Notice tone="error" action={<button className="font-bold underline underline-offset-4" onClick={() => void refresh()}>Try again</button>}>{listError}</Notice></div>}
+          {expired && <div className="mb-5"><Notice action={<button className="shrink-0 font-bold text-ink underline underline-offset-4" onClick={() => void renew()}>Continue with Google</button>}>{renewError || 'Your Google access ran out.'}</Notice></div>}
+          {listError && !expired && <div className="mb-5"><Notice tone="error" action={<button className="font-bold underline underline-offset-4" onClick={() => void refresh()}>Try again</button>}>{listError}</Notice></div>}
           {tab === 'scan' && <ScanView />}
           {tab === 'leads' && <LeadsView />}
           {tab === 'settings' && <SettingsView />}

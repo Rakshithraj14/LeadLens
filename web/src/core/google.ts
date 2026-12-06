@@ -4,17 +4,37 @@ const SCOPE = 'https://www.googleapis.com/auth/drive.file openid email profile'
 /** Set by whoever hosts LeadLens. Optional: a user can enter their own in Settings instead. */
 export const HOST_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? ''
 
-interface TokenResponse { access_token?: string; expires_in?: number; error?: string }
-interface TokenClient { requestAccessToken(o?: { prompt?: string }): void; callback: (r: TokenResponse) => void }
+interface TokenResponse { access_token?: string; expires_in?: number; scope?: string; error?: string }
+interface TokenClient { requestAccessToken(o?: { prompt?: string; login_hint?: string }): void; callback: (r: TokenResponse) => void }
 declare global {
   interface Window { google?: { accounts: { oauth2: { initTokenClient(o: object): TokenClient; revoke(t: string, cb?: () => void): void } } } }
 }
 
+/** Google access ran out and only a click can renew it: browsers block a window the user did not ask for. */
+export class SignInNeeded extends Error {
+  constructor() { super('Your Google sign-in has expired. Continue with Google to keep going.') }
+}
+
 let clientId = HOST_CLIENT_ID
 let client: TokenClient | null = null
+let pending: Promise<string> | null = null // one Google window at a time
 let failed: (e: Error) => void = () => {} // rejects the sign-in in progress
 let token = ''
 let expires = 0
+let email = '' // which account to renew, so Google does not ask again
+
+// The access lasts about an hour and covers only files LeadLens made. Saved so a refresh does not sign the user out.
+const KEY = 'leadlens.google'
+function remember() {
+  try { localStorage.setItem(KEY, JSON.stringify({ clientId, token, expires, email })) } catch { /* private mode */ }
+}
+function restore() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    if (s?.clientId === clientId) { token = String(s.token ?? ''); expires = Number(s.expires) || 0; email = String(s.email ?? '') }
+  } catch { /* nothing usable saved */ }
+}
+restore()
 
 function loadScript(): Promise<void> {
   if (window.google?.accounts) return Promise.resolve()
@@ -31,13 +51,22 @@ export function setClientId(id: string) {
   if (id === clientId) return
   clientId = id
   client = null
-  token = ''
+  token = email = ''
   expires = 0
+  restore()
 }
 
-/** Ask Google for a token. `interactive` shows the consent popup; otherwise it tries silently. */
-export async function signIn(interactive = true): Promise<string> {
+/** Get a token from Google's window. It asks for permission only the first time, then closes by itself. */
+export function signIn(): Promise<string> {
+  return (pending ??= ask().finally(() => { pending = null }))
+}
+
+async function ask(): Promise<string> {
   if (!clientId) throw new Error('Add a Google client ID first.')
+  if (navigator.userActivation?.isActive === false) {
+    void loadScript().catch(() => {}) // ready for the click
+    throw new SignInNeeded()
+  }
   await loadScript()
   return new Promise((ok, fail) => {
     client ??= window.google!.accounts.oauth2.initTokenClient({
@@ -47,25 +76,38 @@ export async function signIn(interactive = true): Promise<string> {
     failed = fail
     client.callback = (r) => {
       if (!r.access_token) return fail(new Error(r.error || 'Google sign-in was cancelled.'))
+      if (r.scope && !r.scope.includes('drive.file')) return fail(new Error('LeadLens needs the Google Drive permission to save leads. Sign in again and tick its box.'))
       token = r.access_token
       expires = Date.now() + (r.expires_in ?? 3600) * 1000 - 60_000
+      remember()
       ok(token)
     }
-    client.requestAccessToken({ prompt: interactive ? 'consent' : '' })
+    client.requestAccessToken({ prompt: '', ...(email && { login_hint: email }) })
   })
 }
 
-export function signOut() {
-  if (token) window.google?.accounts.oauth2.revoke(token)
-  token = ''
+/** Drop the saved sign-in without taking LeadLens's permission away. */
+export function forget() {
+  token = email = ''
   expires = 0
+  try { localStorage.removeItem(KEY) } catch { /* ignore */ }
 }
 
-export const signedIn = () => !!token && Date.now() < expires
+export function signOut() {
+  const t = token
+  if (t) void loadScript().then(() => window.google?.accounts.oauth2.revoke(t)).catch(() => {})
+  forget()
+}
+
+const valid = () => !!token && Date.now() < expires
+export function signedIn() {
+  if (!valid()) restore() // another tab may have renewed it
+  return valid()
+}
 
 /** fetch with the Google token; refreshes once on expiry or 401. */
 export async function gfetch(url: string, init: RequestInit = {}): Promise<Response> {
-  if (!signedIn()) await signIn(false)
+  if (!signedIn()) await signIn()
   const go = () => {
     const headers = new Headers(init.headers)
     if (typeof init.body === 'string' && !headers.has('content-type')) headers.set('content-type', 'application/json')
@@ -74,7 +116,9 @@ export async function gfetch(url: string, init: RequestInit = {}): Promise<Respo
   }
   let res = await go()
   if (res.status === 401) {
-    await signIn(false)
+    expires = 0 // Google no longer accepts it
+    remember()
+    await signIn()
     res = await go()
   }
   if (!res.ok) throw new Error(`Google ${res.status}: ${(await res.text()).slice(0, 300)}`)
@@ -82,5 +126,8 @@ export async function gfetch(url: string, init: RequestInit = {}): Promise<Respo
 }
 
 export async function me(): Promise<{ email: string; name: string; picture: string }> {
-  return (await gfetch('https://www.googleapis.com/oauth2/v3/userinfo')).json()
+  const who = await (await gfetch('https://www.googleapis.com/oauth2/v3/userinfo')).json()
+  email = who.email ?? ''
+  remember()
+  return who
 }

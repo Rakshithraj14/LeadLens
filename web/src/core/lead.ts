@@ -159,7 +159,7 @@ export function scoreFrom(reply: unknown, lead: Pick<Lead, 'city_country' | 'pho
     scores, fit, temp: tempOf(fit), reasoning,
     lead_type: matchLeadType(r.lead_type, profile.leadTypes),
     why: str(r.why, 300),
-    pitch: [str(r.pitch, 300), next ? 'Next: ' + next : ''].filter(Boolean).join(' · '),
+    pitch: [str(r.pitch, 300), next ? 'Next: ' + next : ''].filter(Boolean).join('\n'),
   }
 }
 

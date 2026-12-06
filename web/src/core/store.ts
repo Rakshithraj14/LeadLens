@@ -61,7 +61,20 @@ export function fromRow(r: unknown[], header: string[]): Lead {
 interface Sheet { id: string; leadsTab: number; header: string[] }
 export interface Row { row: number; lead: Lead } // row is 1-based
 
-export class Store {
+/** What the app needs from storage. The Google store is the real one; the demo store keeps data in memory. */
+export interface LeadStore {
+  profile: Profile | null
+  readonly url: string
+  open(): Promise<void>
+  saveProfile(p: Profile): Promise<void>
+  list(): Promise<Lead[]>
+  saveScan(scanId: string, leads: Lead[]): Promise<{ leads: Lead[]; repeated: boolean }>
+  saveLead(l: Lead): Promise<Lead>
+  deleteLead(id: string): Promise<void>
+  savePhoto(scanId: string, blob: Blob): Promise<string>
+}
+
+export class Store implements LeadStore {
   private sheet: Sheet | null = null
   private folderId = ''
   profile: Profile | null = null

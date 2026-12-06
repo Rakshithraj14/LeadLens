@@ -169,6 +169,8 @@ export function aiErrorText(e: unknown): string {
     case 'NO_VISION': return 'This model cannot read photos. Choose a model with vision in Settings.'
     case 'RATE': return 'Your AI provider is rate-limiting requests. Try again in a minute.'
     case 'NETWORK': return 'Could not reach your AI provider. Check your connection, or the provider may block requests from browsers.'
+    case 'HTTP': return 'Your AI provider returned an error. Try again, or choose another model in Settings.'
+    case 'EMPTY': return 'The AI sent back an empty answer. Try again, or choose another model in Settings.'
     default: return e instanceof Error ? e.message : 'Something went wrong.'
   }
 }

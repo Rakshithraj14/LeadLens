@@ -1,4 +1,4 @@
-import { AiError, callAI, type AiSettings, type Image } from './ai'
+import { AiError, aiErrorText, callAI, type AiSettings, type Image } from './ai'
 import { contactsFrom, emptyLead, parseJSON, scoreFrom, type Lead, type Source } from './lead'
 import type { Profile } from './profile'
 import { scorePrompt, scanPrompt } from './prompts'
@@ -10,7 +10,7 @@ export interface ScanInput { id: string; by: string; source: Source; image?: Ima
  * Never loses the scan: an unreadable photo becomes one "Needs review" lead, a failed score becomes "Unscored".
  * Throws only NO_VISION (the caller retries with OCR text), AUTH and NO_KEY (setup problems).
  */
-export async function readAndScore(profile: Profile, ai: AiSettings, input: ScanInput, signal?: AbortSignal): Promise<Lead[]> {
+export async function readAndScore(profile: Profile, ai: AiSettings, input: ScanInput, signal?: AbortSignal, onScoring?: () => void): Promise<Lead[]> {
   const base = { by: input.by, source: input.source, photo: input.photo }
   let contacts: Partial<Lead>[]
   try {
@@ -21,9 +21,10 @@ export async function readAndScore(profile: Profile, ai: AiSettings, input: Scan
   } catch (e) {
     if (e instanceof AiError && ['NO_VISION', 'AUTH', 'NO_KEY'].includes(e.code)) throw e
     if (signal?.aborted) throw e
-    const reason = e instanceof AiError ? e.code : e instanceof Error ? e.message : 'ERROR'
-    return [emptyLead({ ...base, id: input.id, temp: 'Needs review', why: `Could not read this photo (${reason}). Open the photo and type the details.` })]
+    const reason = e instanceof AiError ? aiErrorText(e) : 'No contact details found in this photo.'
+    return [emptyLead({ ...base, id: input.id, temp: 'Needs review', why: `${reason} Open the photo and type the details.` })]
   }
+  onScoring?.()
   return Promise.all(
     contacts.map(async (c, i) => {
       const lead = emptyLead({ ...base, ...c, id: input.id + (i ? '-' + (i + 1) : '') })

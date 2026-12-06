@@ -37,6 +37,16 @@ describe('readAndScore', () => {
     expect(l.temp).toBe('Unscored')
     expect(l.name).toBe('Ana')
   })
+  it('throws when the AI cannot be reached, so the photo is kept and sent later', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    await expect(readAndScore(profile, ai, input)).rejects.toThrow('NETWORK')
+  })
+  it('uses the QR code when the photo itself says nothing', async () => {
+    fake({ contacts: [] }, { scores: { need: 35 }, lead_type: 'Customer' })
+    const [l] = await readAndScore(profile, ai, { ...input, at: 5, qr: 'MECARD:N:Haddad,Mira;EMAIL:m@x.example;;' })
+    expect(l).toMatchObject({ id: 'S1', name: 'Mira Haddad', email: 'm@x.example', createdAt: 5 })
+    expect(l.temp).not.toBe('Needs review')
+  })
   it('throws NO_VISION so the caller can retry with OCR text', async () => {
     fake(400, {})
     await expect(readAndScore(profile, ai, input)).rejects.toThrow('NO_VISION')

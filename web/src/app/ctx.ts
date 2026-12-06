@@ -7,8 +7,15 @@ import type { Profile, Template } from '../core/profile'
 import type { StorageChoice } from '../core/storage'
 import type { LeadStore } from '../core/store'
 
-export type JobStatus = 'saving' | 'reading' | 'scoring' | 'filing' | 'done' | 'failed'
-export interface Job { id: string; thumb: string; source: Source; status: JobStatus; startedAt: number; leads?: Lead[]; error?: string }
+/** queued: next in line. waiting: on the device until the connection or sign-in is back. */
+export type JobStatus = 'queued' | 'waiting' | 'saving' | 'reading' | 'scoring' | 'filing' | 'done' | 'failed'
+export interface Job { id: string; thumb: string; source: Source; status: JobStatus; startedAt: number; leads?: Lead[]; error?: string
+  resumed?: boolean // left from an earlier visit
+  loose?: boolean // the browser could not store it, so closing the page loses it
+  broken?: boolean // not a usable photo
+}
+/** Being worked on now, as opposed to finished or waiting. */
+export const isActive = (j: Job) => j.status !== 'done' && j.status !== 'failed' && j.status !== 'waiting'
 export interface User { name: string; email: string; picture: string }
 export type Tab = 'scan' | 'leads' | 'settings'
 
@@ -26,6 +33,8 @@ export interface App {
   jobs: Job[]
   scan(file: File, source: Source): void
   retry(jobId: string): void
+  /** Save the photo without reading it, and open it for typing. */
+  typeIn(jobId: string): void
   dismiss(jobId: string): void
   open: string | null
   setOpen(id: string | null): void

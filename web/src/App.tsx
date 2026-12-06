@@ -2,16 +2,16 @@ import { ApertureIcon, DeviceMobileIcon, GearSixIcon, GoogleLogoIcon, ListBullet
 import { MotionConfig, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppCtx, invite, loadAi, saveName, savedName, storeAi, type App as AppT, type Job, type Tab, type User } from './app/ctx'
-import { AiError, AiSettings, aiErrorText } from './core/ai'
-import { DemoStore, demoScan } from './core/demo'
+import { AiSettings } from './core/ai'
+import { DemoStore } from './core/demo'
 import { DeviceStore } from './core/device'
 import * as google from './core/google'
-import { emptyLead, newId, type Lead, type Source } from './core/lead'
-import { personalise, readAndScore, rescore as rescoreLead } from './core/pipeline'
+import type { Lead } from './core/lead'
+import { personalise, rescore as rescoreLead } from './core/pipeline'
 import type { Profile } from './core/profile'
+import { createScans, type Env } from './core/scans'
 import { copyLeads, loadChoice, makeStore, rememberChoice, type StorageChoice } from './core/storage'
 import type { LeadStore } from './core/store'
-import { preparePhoto } from './lib/image'
 import { Intro } from './ui/Intro'
 import { Logo, Mark } from './ui/Logo'
 import { Button, Notice } from './ui/kit'
@@ -160,9 +160,6 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
   const [jobs, setJobs] = useState<Job[]>([])
   const [open, setOpen] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>(invite.link ? 'settings' : 'scan')
-  const files = useRef(new Map<string, { file: File; source: Source }>())
-  const live = useRef({ profile, ai })
-  useEffect(() => { live.current = { profile, ai } }, [profile, ai])
 
   const [listError, setListError] = useState('')
   const refresh = useCallback(async () => {
@@ -180,55 +177,45 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
     const t = setInterval(() => setExpired(!google.signedIn()), 5000)
     return () => { clearInterval(t); setExpired(false) }
   }, [choice])
-  const renew = () => google.signIn().then(() => { setExpired(false); setRenewError(''); return refresh() }, (e) => setRenewError(e instanceof Error ? e.message : 'Could not sign in. Try again.'))
 
-  const update = (id: string, patch: Partial<Job>) => setJobs((js) => js.map((j) => (j.id === id ? { ...j, ...patch } : j)))
+  const env = useRef<Env>(null!)
+  env.current ??= { store, google: choice.kind === 'google', demo, by: user.name, profile, ai, setAi, refresh, openLead: setOpen }
+  useEffect(() => { env.current = { store, google: choice.kind === 'google', demo, by: user.name, profile, ai, setAi, refresh, openLead: setOpen } })
+  const [scans] = useState(() => createScans(env, setJobs))
+  useEffect(() => {
+    void scans.start()
+    const again = () => scans.resume()
+    const t = setInterval(again, 30_000)
+    window.addEventListener('online', again)
+    return () => { scans.pause(); clearInterval(t); window.removeEventListener('online', again) }
+  }, [scans])
 
-  const run = useCallback(async (id: string) => {
-    const f = files.current.get(id)
-    if (!f) return
-    update(id, { status: 'saving', error: undefined })
-    try {
-      const photo = await preparePhoto(f.file)
-      let photoUrl = ''
-      try { photoUrl = await store.savePhoto(id, photo.blob) } catch (e) {
-        if (e instanceof google.SignInNeeded) throw e // keep the photo: retry after signing in
-        if (!navigator.onLine) throw new Error('You are offline. Tap retry when you have a connection.')
-        console.warn('Photo not saved', e)
-      }
-      update(id, { status: 'reading' })
-      const { profile: p, ai: a } = live.current
-      const input = { id, by: user.name, source: f.source, image: { b64: photo.b64, mime: photo.mime }, photo: photoUrl }
-      let found: Lead[]
-      if (demo) found = await demoScan(input, () => update(id, { status: 'scoring' }))
-      else {
-        try { found = await readAndScore(p, a, input, undefined, () => update(id, { status: 'scoring' })) }
-        catch (e) {
-          // Setup problems (key, model without vision) still keep the scan, so nothing is lost.
-          if (e instanceof AiError && e.code === 'NO_VISION') setAi({ ...a, vision: false })
-          found = [emptyLead({ id, by: user.name, source: f.source, photo: photoUrl, temp: 'Needs review', why: aiErrorText(e) })]
-        }
-      }
-      update(id, { status: 'filing' })
-      const saved = await store.saveScan(id, found)
-      update(id, { status: 'done', leads: saved.leads })
-      void refresh()
-    } catch (e) {
-      update(id, { status: 'failed', error: e instanceof Error ? e.message : 'Could not save this scan.' })
-    }
-  }, [store, demo, user.name, setAi, refresh])
+  // A new key or model may fix scans the AI refused. Settings saves as you type, so wait until the user leaves it.
+  const triedWith = useRef(ai)
+  useEffect(() => {
+    if (tab === 'settings' || triedWith.current === ai) return
+    triedWith.current = ai
+    scans.resume(true)
+  }, [tab, ai, scans])
+
+  const atRisk = jobs.some((j) => j.loose && j.status !== 'done')
+  useEffect(() => {
+    if (!atRisk) return
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [atRisk])
+
+  const renew = () => google.signIn().then(() => { setExpired(false); setRenewError(''); scans.resume(); return refresh() }, (e) => setRenewError(e instanceof Error ? e.message : 'Could not sign in. Try again.'))
 
   const app: AppT = useMemo(() => ({
-    demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, setOpen, tab, setTab, leaveDemo, rename, choice, connect,
-    saveProfile: async (p) => { await store.saveProfile(p); setProfile(p) },
-    scan: (file, source) => {
-      const id = newId()
-      files.current.set(id, { file, source })
-      setJobs((js) => [{ id, source, status: 'saving', thumb: URL.createObjectURL(file), startedAt: Date.now() }, ...js])
-      void run(id)
+    demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, setOpen, tab, setTab, leaveDemo, rename, choice,
+    connect: async (c) => {
+      scans.pause() // nothing may be saved to the old place while its leads are copied
+      try { return await connect(c) } finally { setTimeout(() => scans.start().then(() => scans.resume())) }
     },
-    retry: (id) => void run(id),
-    dismiss: (id) => { files.current.delete(id); setJobs((js) => js.filter((j) => j.id !== id)) },
+    saveProfile: async (p) => { await store.saveProfile(p); setProfile(p) },
+    scan: scans.scan, retry: scans.retry, typeIn: scans.typeIn, dismiss: (id) => void scans.dismiss(id),
     saveLead: async (l) => {
       await store.saveLead(l)
       setLeads((ls) => ls.map((x) => (x.id === l.id ? l : x)))
@@ -242,7 +229,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
     rescore: (l) => (demo ? Promise.reject(new Error('Re-scoring is not available in the demo. Leave the demo and add your AI key to use it.')) : rescoreLead(profile, ai, l)),
     me: signature(user),
     personalise: (l, draft, channel) => (demo ? Promise.reject(new Error('The AI is not available in the demo. Leave the demo and add your AI key to use it.')) : personalise(profile, ai, l, draft, signature(user), channel)),
-  }), [demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, tab, leaveDemo, rename, choice, connect, setProfile, run])
+  }), [demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, tab, leaveDemo, rename, choice, connect, setProfile, scans])
 
   const active = jobs.filter((j) => j.status !== 'done' && j.status !== 'failed').length
   const nav: { id: Tab; label: string; Icon: Icon }[] = [

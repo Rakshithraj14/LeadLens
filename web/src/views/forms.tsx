@@ -58,6 +58,8 @@ export function CompanyForm({ d, set, showErrors }: { d: CompanyDraft; set: (d: 
 
 /* ---------------------------------------------------------------- AI provider */
 
+const NO_EYES = 'This model cannot see photos, so LeadLens reads the text on your device and sends that. A model that sees photos is more accurate.'
+
 type Check = { state: 'idle' | 'busy' | 'ok' | 'error'; text?: string; vision?: boolean }
 
 export function AiForm({ ai, set, onChecked }: { ai: AiSettings; set: (a: AiSettings) => void; onChecked?: (ok: boolean) => void }) {
@@ -70,7 +72,8 @@ export function AiForm({ ai, set, onChecked }: { ai: AiSettings; set: (a: AiSett
 
   /** Any edit makes the last connection check out of date. */
   function edit(patch: Partial<AiSettings>) {
-    set({ ...ai, ...patch })
+    const other = 'preset' in patch || 'model' in patch || 'baseUrl' in patch // a different model may see photos
+    set({ ...ai, ...(other && { vision: true }), ...patch })
     setCheck({ state: 'idle' })
     if (patch.preset) setModels([])
     onChecked?.(false)
@@ -85,7 +88,7 @@ export function AiForm({ ai, set, onChecked }: { ai: AiSettings; set: (a: AiSett
       if (!ai.model && !preset.models.extract.length && found.length) next = { ...ai, model: found[0] }
       const { vision } = await checkAI(next)
       set({ ...next, vision })
-      setCheck({ state: 'ok', vision, text: vision ? 'Connected. This model can read photos.' : 'Connected, but this model cannot read photos. Choose a model with vision below.' })
+      setCheck({ state: 'ok', vision, text: vision ? 'Connected. This model can read photos.' : NO_EYES })
       onChecked?.(true)
     } catch (e) {
       setCheck({ state: 'error', text: aiErrorText(e) })
@@ -115,7 +118,7 @@ export function AiForm({ ai, set, onChecked }: { ai: AiSettings; set: (a: AiSett
       </div>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Model for reading cards" list={listId} placeholder={preset.models.extract[0] ?? 'Choose after checking'} value={ai.model}
-          onChange={(e) => edit({ model: e.target.value })} hint="Needs to see images." />
+          onChange={(e) => edit({ model: e.target.value })} hint="Best with a model that sees images." />
         <Field label="Model for scoring" list={listId} placeholder={preset.models.score[0] ?? 'Same as reading'} value={ai.scoreModel}
           onChange={(e) => edit({ scoreModel: e.target.value })} hint="A stronger model scores more consistently." />
         <datalist id={listId}>{models.map((m) => <option key={m} value={m} />)}</datalist>
@@ -126,7 +129,8 @@ export function AiForm({ ai, set, onChecked }: { ai: AiSettings; set: (a: AiSett
         </Button>
         {models.length > 0 && <span className="text-sm text-ink-3">{models.length} models available</span>}
       </div>
-      {check.state === 'ok' && <Notice tone={check.vision ? 'ok' : 'error'}>{check.vision ? <CheckIcon className="mr-1 inline" /> : <WarningIcon className="mr-1 inline" />}{check.text}</Notice>}
+      {check.state === 'ok' && <Notice tone={check.vision ? 'ok' : 'info'}>{check.vision ? <CheckIcon className="mr-1 inline" /> : <WarningIcon className="mr-1 inline" />}{check.text}</Notice>}
+      {check.state === 'idle' && !ai.vision && <Notice>{NO_EYES} Tap Check connection to test it again.</Notice>}
       {check.state === 'error' && <Notice tone="error">{check.text}</Notice>}
     </div>
   )

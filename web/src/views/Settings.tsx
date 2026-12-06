@@ -1,7 +1,7 @@
 import { BuildingsIcon, DesktopIcon, DownloadSimpleIcon, ChatTextIcon, GaugeIcon, KeyIcon, MoonIcon, SlidersHorizontalIcon, SunIcon, type Icon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { applyTheme, invite, savedName, savedTheme, useApp, type Theme } from '../app/ctx'
+import { applyTheme, invite, isActive, savedName, savedTheme, useApp, type Theme } from '../app/ctx'
 import { mailError } from '../core/mail'
 import { GoogleStore, toCsv } from '../core/store'
 import { Button, Field, Notice, Segmented } from '../ui/kit'
@@ -25,7 +25,7 @@ function General() {
   const { choice, connect, demo, leaveDemo, jobs, leads, profile, user, rename, me, store } = useApp()
   const [theme, setTheme] = useState<Theme>(savedTheme)
   const [name, setName] = useState(savedName)
-  const scanning = jobs.some((j) => j.status !== 'done' && j.status !== 'failed')
+  const scanning = jobs.some(isActive)
 
   function exportCsv() {
     const a = document.createElement('a')

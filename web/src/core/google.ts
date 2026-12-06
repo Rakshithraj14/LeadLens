@@ -1,3 +1,5 @@
+import { TryLater } from './later'
+
 /** Google sign-in (Identity Services token client) and an authorized fetch. Scope is drive.file only. */
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file openid email profile'
@@ -11,7 +13,7 @@ declare global {
 }
 
 /** Google access ran out and only a click can renew it: browsers block a window the user did not ask for. */
-export class SignInNeeded extends Error {
+export class SignInNeeded extends TryLater {
   constructor() { super('Your Google sign-in has expired. Continue with Google to keep going.') }
 }
 
@@ -112,7 +114,7 @@ export async function gfetch(url: string, init: RequestInit = {}): Promise<Respo
     const headers = new Headers(init.headers)
     if (typeof init.body === 'string' && !headers.has('content-type')) headers.set('content-type', 'application/json')
     headers.set('authorization', 'Bearer ' + token)
-    return fetch(url, { ...init, headers })
+    return fetch(url, { ...init, headers }).catch(() => { throw new TryLater('Could not reach Google. Check your connection.') })
   }
   let res = await go()
   if (res.status === 401) {
@@ -121,6 +123,7 @@ export async function gfetch(url: string, init: RequestInit = {}): Promise<Respo
     await signIn()
     res = await go()
   }
+  if (res.status === 429 || res.status >= 500) throw new TryLater(`Google is busy (${res.status}). Try again in a minute.`)
   if (!res.ok) throw new Error(`Google ${res.status}: ${(await res.text()).slice(0, 300)}`)
   return res
 }

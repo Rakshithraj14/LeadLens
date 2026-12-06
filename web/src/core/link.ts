@@ -1,4 +1,5 @@
 import script from './connector.gs?raw'
+import { TryLater } from './later'
 import type { Lead } from './lead'
 import type { Profile } from './profile'
 import { HEADERS, RowStore, fromRow, parseProfile, toRow, type Row } from './store'
@@ -49,7 +50,7 @@ export class LinkStore extends RowStore {
       const res = await fetch(this.endpoint, { method: 'POST', body: JSON.stringify({ ...body, op, key: this.key }), signal: AbortSignal.timeout(60_000) })
       r = await res.json()
     } catch {
-      throw new Error(navigator.onLine === false
+      throw new TryLater(navigator.onLine === false
         ? 'You are offline. Try again when you have a connection.'
         : 'Your sheet did not answer. Check that the script is deployed as a Web app with access set to Anyone.')
     }

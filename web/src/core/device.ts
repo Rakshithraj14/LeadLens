@@ -18,7 +18,7 @@ function open(): Promise<IDBDatabase> {
 }
 
 /** Run one transaction; resolves only when the data is really written. */
-async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
+export async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
   db ??= open().catch((e) => { db = null; throw e })
   const t = (await db).transaction(store, mode)
   const req = fn(t.objectStore(store))

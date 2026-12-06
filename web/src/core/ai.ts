@@ -154,7 +154,7 @@ export async function checkAI(s: AiSettings): Promise<{ vision: boolean }> {
     const r = await callAI(s, 'extract', 'What is the main colour of this image? Reply with only JSON: {"colour":"<one word>"}', { b64: RED_PNG, mime: 'image/png' })
     return { vision: /red/i.test(r) }
   } catch (e) {
-    if (e instanceof AiError && e.code === 'AUTH') throw e
+    if (e instanceof AiError && ['AUTH', 'NETWORK', 'RATE'].includes(e.code)) throw e // says nothing about the model
     return { vision: false }
   }
 }

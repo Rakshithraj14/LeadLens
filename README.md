@@ -32,10 +32,21 @@ A sheet's normal address cannot be used, because Google does not let an app writ
 
 1. In the [Google Cloud console](https://console.cloud.google.com), create a project and enable the **Google Drive API** and **Google Sheets API**.
 2. Set up the OAuth consent screen. While it is in testing, add yourself as a test user.
+   If the audience is **Internal**, only accounts in your Google Workspace organization can sign in. Others see `Error 403: org_internal`, so choose **External** for them.
 3. Create an **OAuth client ID** of type **Web application**. Add `http://localhost:5173` and your deployed address as authorized JavaScript origins.
 4. Enter the client ID in Settings, or copy `web/.env.example` to `web/.env.local` and set `VITE_GOOGLE_CLIENT_ID` there for everyone who uses your copy. It is not a secret.
 
 LeadLens asks for the `drive.file` scope, so it can only see files it creates. Google access lasts about an hour and is kept in the browser, so a refresh does not sign you out. After that, one tap on **Continue with Google** renews it.
+
+## Scanning without a connection
+
+Every photo is stored in the browser first and removed only after its lead is saved. If the connection, the AI provider or Google sign-in is not available, the scan waits. It is sent by itself once that is back and LeadLens is open, even if the page was closed in between. A scan that needs you, such as one refused because of a wrong key, offers **Try again**, **Type it in** and **Discard**.
+
+LeadLens itself cannot be opened while offline yet, so open the page before you lose the connection. Clearing your browser data deletes scans that are still waiting.
+
+## QR codes
+
+QR codes are read on your device. Contact codes (vCard and MECARD) and LinkedIn, WhatsApp, email and phone links complete or correct what the AI read from the photo. Other codes are passed to the AI as extra text, and their links are never opened.
 
 ## Follow-up messages
 
@@ -51,7 +62,7 @@ With **Google sign-in**, use Share in Google Sheets. Everyone with access is lis
 
 ## AI providers
 
-Claude, OpenAI, GPU.NET AI, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Together, Ollama, or any OpenAI-compatible API. The model that reads cards must accept images. Keys are stored in the browser on your device and sent only to the provider you pick.
+Claude, OpenAI, GPU.NET AI, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Together, Ollama, or any OpenAI-compatible API. A model that accepts images reads cards best. For one that does not, LeadLens reads the text on your device (about 7 MB, loaded when first needed) and sends that instead. This works for Latin letters only, and is less accurate on busy or blurred photos. Keys are stored in the browser on your device and sent only to the provider you pick.
 
 ## Tests
 

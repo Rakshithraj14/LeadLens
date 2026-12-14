@@ -31,7 +31,7 @@ describe('which leads get an automatic email', () => {
     expect(m).toMatchObject({ to: 'mira@saltline.example', subject: 'Next steps for Saltline and Bean & Co', name: 'Surya, Bean & Co', due: T0 + 15 * 60_000 })
     expect(m.body).toMatch(/^Dear Mira,[\s\S]*at Expo[\s\S]*Surya\nBean & Co$/)
     expect(readAuto(queueFor(lead(), on(), '', T0))!.subject).toBe('Thank you for meeting with Bean & Co')
-    expect(queueFor(lead({ email: '' }), on())).toBe('')
+    expect(queueFor(lead({ email: '' }), on(), '')).toBe('')
   })
 })
 

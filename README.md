@@ -30,13 +30,13 @@ A sheet's normal address cannot be used, because Google does not let an app writ
 
 ### Google sign-in (optional)
 
-1. In the [Google Cloud console](https://console.cloud.google.com), create a project and enable the **Google Drive API** and **Google Sheets API**.
+1. In the [Google Cloud console](https://console.cloud.google.com), create a project and enable the **Google Drive API** and **Google Sheets API**, plus the **Gmail API** if you want automatic emails.
 2. Set up the OAuth consent screen. While it is in testing, add yourself as a test user.
    If the audience is **Internal**, only accounts in your Google Workspace organization can sign in. Others see `Error 403: org_internal`, so choose **External** for them.
 3. Create an **OAuth client ID** of type **Web application**. Add `http://localhost:5173` and your deployed address as authorized JavaScript origins.
 4. Enter the client ID in Settings, or copy `web/.env.example` to `web/.env.local` and set `VITE_GOOGLE_CLIENT_ID` there for everyone who uses your copy. It is not a secret.
 
-LeadLens asks for the `drive.file` scope, so it can only see files it creates. Google access lasts about an hour and is kept in the browser, so a refresh does not sign you out. After that, one tap on **Continue with Google** renews it.
+LeadLens asks for the `drive.file` scope, so it can only see files it creates. It asks for `gmail.send` too, only when you allow automatic emails. Google access lasts about an hour and is kept in the browser, so a refresh does not sign you out. After that, one tap on **Continue with Google** renews it.
 
 ## Scanning without a connection
 
@@ -52,7 +52,23 @@ QR codes are read on your device. Contact codes (vCard and MECARD) and LinkedIn,
 
 Open a lead and tap **Email** or **WhatsApp**. LeadLens drafts one of two versions: a formal thank-you, or your strong-fit message when the lead scores at or above the number you choose (75 by default). Edit them in **Settings > Messages**. You can have the AI personalise a draft from your notes.
 
-LeadLens does not send anything. It opens the draft in Gmail, your mail app or WhatsApp, and you press Send. The lead is then marked with the date, which you can undo if you did not send it.
+By default LeadLens does not send anything. It opens the draft in Gmail, your mail app or WhatsApp, and you press Send. The lead is then marked with the date, which you can undo if you did not send it.
+
+### Automatic emails
+
+Turn on **Send automatically** in **Settings > Messages** and each new lead's email goes out by itself, 5 to 60 minutes after the scan (10 by default). Until then the lead shows when it will go and a **Don't send** button. You can send to everyone with an email, or only to strong-fit leads.
+
+No email is queued for a card without an address, a card the AI was unsure it read correctly, a lead marked not relevant, or someone whose address is at your own website's domain. Scanning someone again does not send a second email. WhatsApp messages are never sent automatically.
+
+Something has to send the email while your phone is in your pocket, so this needs your leads in a Google Sheet:
+
+| Saved in | Who sends | Notes |
+| --- | --- | --- |
+| Sheet link | The sheet's script, from the Google account that owns the sheet | Runs every 5 minutes, even when LeadLens is closed. Google allows about 100 recipients a day from a gmail.com account and 1,500 from Google Workspace; the rest wait for the next day. A sheet set up before automatic emails needs the new script once: Settings shows the steps (paste it, run `authorize`, deploy a new version). |
+| Google sign-in | This browser, through Gmail, from the signed-in account | Asks once for permission to send email (`gmail.send`, send only). Emails go while LeadLens is open on one of your devices; any that came due while it was closed go when you next open it. Turn on the **Gmail API** in your Google project. `gmail.send` is a sensitive scope, so a public app needs Google's verification; until then Google shows an "unverified app" screen and limits it to 100 users. An Internal app in your own Google Workspace does not need it. |
+| This device | Nothing | Automatic emails are not available. |
+
+The queued email is kept in the sheet's **Auto email** column, and a sent one moves to **Emailed on**. Each email has its own ID and is sent once, even if an older copy of the lead is saved over it.
 
 ## Invite teammates
 

@@ -60,6 +60,14 @@ export function queueFor(l: Lead, p: Profile, me: string, now = Date.now()): str
   return JSON.stringify(m)
 }
 
+/** When a queued email goes, in words: "at 14:32", or soon once it is due (the sender checks every few minutes). */
+export function whenText(m: AutoMail, now = Date.now()): string {
+  if (m.due <= now) return 'in the next few minutes'
+  const d = new Date(m.due)
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return d.toDateString() === new Date(now).toDateString() ? `at ${time}` : `on ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} at ${time}`
+}
+
 export const isDue = (l: Lead, now = Date.now()) => {
   const m = readAuto(l.auto_mail)
   return !!m && !m.error && !l.emailed && m.due <= now

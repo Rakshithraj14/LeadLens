@@ -1,7 +1,8 @@
-import { BookOpenIcon, ClockIcon, CameraIcon, IdentificationBadgeIcon, IdentificationCardIcon, ImagesIcon, StorefrontIcon, WarningIcon } from '@phosphor-icons/react'
+import { BookOpenIcon, ClockIcon, EnvelopeSimpleIcon, CameraIcon, IdentificationBadgeIcon, IdentificationCardIcon, ImagesIcon, StorefrontIcon, WarningIcon } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import { isActive, useApp, type Job, type JobStatus } from '../app/ctx'
+import { readAuto, whenText } from '../core/automail'
 import { presetOf } from '../core/ai'
 import type { Lead, Source } from '../core/lead'
 import { Button, Corners, FitRing, Notice, Segmented, TempBadge } from '../ui/kit'
@@ -26,6 +27,7 @@ const HINT: Record<Source, string> = {
 }
 
 export function LeadResult({ lead, onOpen }: { lead: Lead; onOpen: () => void }) {
+  const auto = readAuto(lead.auto_mail)
   return (
     <motion.button layoutId={'lead-' + lead.id} data-lead={lead.id} onClick={onOpen}
       className="flex w-full items-start gap-4 rounded-2xl bg-surface p-4 text-left text-ink shadow-lg ring-1 ring-line">
@@ -37,6 +39,7 @@ export function LeadResult({ lead, onOpen }: { lead: Lead; onOpen: () => void })
         </span>
         <span className="block truncate text-sm text-ink-2">{[lead.job_title, lead.company].filter(Boolean).join(' at ')}</span>
         {lead.why && <span className="prose-text mt-2 line-clamp-2 block text-sm text-ink-2">{lead.why}</span>}
+        {auto && !auto.error && <span className="mt-2 flex items-center gap-1.5 text-sm font-bold text-ink-2"><EnvelopeSimpleIcon size={16} aria-hidden /> Email goes out {whenText(auto)}</span>}
       </span>
     </motion.button>
   )

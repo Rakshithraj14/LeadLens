@@ -208,8 +208,8 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
   }, [atRisk])
 
   // Google sign-in has no script of its own, so this browser sends the automatic emails that are due, while LeadLens is open.
-  const [sender, setSender] = useState<Sender>(() => store.sender())
-  useEffect(() => setSender(store.sender()), [store])
+  const [, recheck] = useState(0) // the store answers from what it knows; this re-asks after the user allows sending
+  const sender: Sender = store.sender()
   useEffect(() => {
     if (demo || sender !== 'gmail' || !profile.mail.auto.on) return
     const go = async () => {
@@ -238,7 +238,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
     saveProfile: async (p) => { await store.saveProfile(p); setProfile(p) },
     scan: scans.scan, retry: scans.retry, typeIn: scans.typeIn, dismiss: (id) => void scans.dismiss(id),
     sender,
-    allowSending: async () => { const ok = await google.allowSending(); setSender(store.sender()); return ok },
+    allowSending: async () => { const ok = await google.allowSending(); recheck((n) => n + 1); return ok },
     cancelMail: async (id) => { const stopped = await cancel(store, id); await refresh(); return stopped },
     retryMail: async (id) => { await retry(store, id); await refresh() },
     saveLead: async (input) => {

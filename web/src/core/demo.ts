@@ -1,3 +1,4 @@
+import { queueFor } from './automail'
 import { emptyLead, tempOf, type Lead } from './lead'
 import { DEFAULT_LEAD_TYPES, Profile, type Criterion } from './profile'
 import type { ScanInput } from './pipeline'
@@ -61,6 +62,9 @@ const SAMPLES: Lead[] = [
     why: 'Score not available yet. Open the lead and tap Re-score.', createdAt: Date.now() - 120 * min, by: 'You', source: 'card' }),
   emptyLead({ temp: 'Needs review', why: 'No contact details found in this photo. Open the photo and type the details.', createdAt: Date.now() - 150 * min, by: 'You', source: 'sign' }),
 ]
+
+// One follow-up email still waiting to go, so the demo shows what automatic emails look like. The demo never sends it.
+SAMPLES[1].auto_mail = queueFor(SAMPLES[1], { ...DEMO_PROFILE, mail: { ...DEMO_PROFILE.mail, auto: { on: true, who: 'all', wait: 10 } } }, '')
 
 export class DemoStore extends RowStore {
   private leads: Lead[] = SAMPLES.map((l) => ({ ...l }))

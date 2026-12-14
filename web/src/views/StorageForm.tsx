@@ -20,7 +20,7 @@ function ownKey() {
   } catch { return newKey() }
 }
 
-function Copy({ text, label }: { text: string; label: string }) {
+export function Copy({ text, label }: { text: string; label: string }) {
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle')
   return (
     <Button variant="ghost" icon={state === 'done' ? <CheckIcon size={18} /> : <CopyIcon size={18} />}

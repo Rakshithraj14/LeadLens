@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react'
 import { useApp } from '../app/ctx'
 import { aiErrorText } from '../core/ai'
+import { readAuto, whenText } from '../core/automail'
 import { devicePhoto, onDevice } from '../core/device'
 import { waLink, type Lead } from '../core/lead'
 import { fillMail, pickMail, templates, type Channel, type MailKind } from '../core/mail'
@@ -44,9 +45,9 @@ function usePhoto(photo: string) {
 const LABEL = 'font-display text-lg font-extrabold'
 
 function Sheet({ lead }: { lead: Lead }) {
-  const { setOpen, saveLead, deleteLead, rescore, personalise, me, profile } = useApp()
+  const { setOpen, saveLead, deleteLead, rescore, personalise, me, profile, cancelMail, retryMail } = useApp()
   const [d, setD] = useState(lead)
-  const [busy, setBusy] = useState<'' | 'save' | 'score' | 'delete'>('')
+  const [busy, setBusy] = useState<'' | 'save' | 'score' | 'delete' | 'mail'>('')
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const [ask, setAsk] = useState<'' | 'delete' | 'leave' | 'mail'>('')
   const [writing, setWriting] = useState<Channel | null>(null)
@@ -118,6 +119,17 @@ function Sheet({ lead }: { lead: Lead }) {
     } finally { setBusy(''); setAsk('') }
   }
 
+  /** Stop the queued email, or send a failed one again. */
+  async function autoMail(stop: boolean) {
+    setBusy('mail'); setMsg(null)
+    try {
+      if (!stop) { await retryMail(lead.id); setMsg({ tone: 'ok', text: 'It will go out in the next few minutes.' }) }
+      else setMsg(await cancelMail(lead.id) ? { tone: 'ok', text: 'The email will not be sent. You can still send one yourself.' } : { tone: 'error', text: 'Too late: the email had already been sent.' })
+    } catch (e) { setMsg({ tone: 'error', text: e instanceof Error ? e.message : 'Could not change it. Try again.' }) }
+    finally { setBusy('') }
+  }
+  const auto = readAuto(d.auto_mail)
+
   const unread = d.temp === 'Needs review'
   const scored = d.temp !== 'Unscored' && !unread
   const phone = d.phone.split('/')[0].trim()
@@ -188,6 +200,17 @@ function Sheet({ lead }: { lead: Lead }) {
                   <a className="inline-flex min-h-11 items-center font-bold underline underline-offset-4" href={searchUrl(d.company, d.website)} target="_blank" rel="noreferrer">Search on Google</a>
                   <a className="inline-flex min-h-11 items-center font-bold underline underline-offset-4" href={site.url} target="_blank" rel="noreferrer">Open anyway</a>
                 </span>
+              </Notice>
+            )}
+            {auto && (
+              <Notice tone={auto.error ? 'error' : 'info'} action={
+                <span className="flex shrink-0 flex-col items-end">
+                  {auto.error && <button className="min-h-11 font-bold underline underline-offset-4" disabled={!!busy} onClick={() => void autoMail(false)}>Try again</button>}
+                  <button className="min-h-11 font-bold underline underline-offset-4" disabled={!!busy} onClick={() => void autoMail(true)}>{busy === 'mail' ? 'Saving' : 'Don\u2019t send'}</button>
+                </span>}>
+                <span className="block text-left wrap-anywhere">{auto.error
+                  ? <>The automatic email to {auto.to} was not sent. {auto.error}</>
+                  : <>Follow-up email goes out by itself {whenText(auto)}, to {auto.to}.</>}</span>
               </Notice>
             )}
             {(d.emailed || d.messaged) && (

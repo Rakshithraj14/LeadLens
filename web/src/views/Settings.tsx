@@ -1,19 +1,21 @@
-import { BuildingsIcon, DesktopIcon, DownloadSimpleIcon, ChatTextIcon, GaugeIcon, KeyIcon, MoonIcon, SlidersHorizontalIcon, SunIcon, type Icon } from '@phosphor-icons/react'
+import { GoogleLogoIcon, BuildingsIcon, DesktopIcon, DownloadSimpleIcon, ChatTextIcon, GaugeIcon, KeyIcon, MoonIcon, SlidersHorizontalIcon, SunIcon, type Icon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { applyTheme, invite, isActive, savedName, savedTheme, useApp, type Theme } from '../app/ctx'
+import { HOST_CLIENT_ID, enableUrl } from '../core/google'
+import { LinkStore } from '../core/link'
 import { mailError } from '../core/mail'
 import { GoogleStore, toCsv } from '../core/store'
 import { Button, Field, Notice, Segmented } from '../ui/kit'
 import { AiForm, CompanyForm, CriteriaEditor, MailForm, buildProfile, companyDraft, companyErrors } from './forms'
-import { StorageForm } from './StorageForm'
+import { Copy, StorageForm } from './StorageForm'
 
 type Section = 'company' | 'scoring' | 'key' | 'mail' | 'general'
 const SECTIONS: { id: Section; label: string; Icon: Icon; title: string; body: string }[] = [
   { id: 'company', label: 'Company', Icon: BuildingsIcon, title: 'About your company', body: 'Every lead is scored against this description, so be specific.' },
   { id: 'scoring', label: 'Scoring', Icon: GaugeIcon, title: 'What makes a good lead', body: 'Each lead gets a score out of 100 from these criteria.' },
   { id: 'key', label: 'API key', Icon: KeyIcon, title: 'Your AI provider', body: 'Use a key from any provider. Changes here are saved as you type, on this device only.' },
-  { id: 'mail', label: 'Messages', Icon: ChatTextIcon, title: 'Follow-up messages', body: 'Open a lead and tap Email or WhatsApp. LeadLens picks one of these by score, and you can edit it before sending.' },
+  { id: 'mail', label: 'Messages', Icon: ChatTextIcon, title: 'Follow-up messages', body: 'LeadLens picks one of these by score. Send them yourself from a lead, or let emails go out by themselves.' },
   { id: 'general', label: 'General', Icon: SlidersHorizontalIcon, title: 'General', body: 'Where leads are saved, your name, and how the app looks.' },
 ]
 
@@ -60,6 +62,57 @@ function General() {
           { value: 'system', label: 'System', icon: <DesktopIcon size={18} /> },
         ]} />
       </Block>
+    </div>
+  )
+}
+
+const quiet = 'font-bold underline underline-offset-4'
+
+/** Whether automatic emails can go out from where the leads are saved, and what to do if not. */
+function AutoStatus({ toGeneral }: { toGeneral: () => void }) {
+  const { sender, allowSending, demo, user, store, choice, connect } = useApp()
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const checkAgain = async () => {
+    setBusy(true); setNote('')
+    try { await connect(choice) } catch (e) { setNote(e instanceof Error ? e.message : 'Your sheet did not answer. Try again.') } finally { setBusy(false) }
+  }
+  const again = <button className={quiet} onClick={checkAgain} disabled={busy}>{busy ? 'Checking' : 'Check again'}</button>
+
+  if (demo) return <Notice>The demo never sends email.</Notice>
+  if (sender === 'none') return <Notice action={<button className={quiet} onClick={toGeneral}>Connect a sheet</button>}>Automatic emails need your leads in a Google Sheet, so they can go out while your phone is in your pocket. Leads saved only on this device cannot send them.</Notice>
+  if (sender === 'script') return <Notice tone="ok">Ready. Your sheet sends them from the Google account that owns it, every 5 minutes, even when LeadLens is closed. Google allows about 100 emails a day from a gmail.com account and 1,500 from Google Workspace.</Notice>
+  if (sender === 'gmail') return <Notice tone="ok">Ready. Emails go from {user.email} while LeadLens is open on one of your devices. Any that come due while it is closed go the next time you open it.</Notice>
+  if (sender === 'gmail-allow') {
+    const ask = async () => {
+      setBusy(true); setNote('')
+      try { if (!(await allowSending())) setNote('Google did not give permission to send email. Try again, and tick the Gmail box when Google asks.') }
+      catch (e) { setNote(e instanceof Error ? e.message : 'Could not ask Google. Try again.') }
+      finally { setBusy(false) }
+    }
+    return (
+      <div className="grid justify-items-start gap-3 rounded-xl border border-line bg-surface p-4">
+        <p className="text-ink-2">LeadLens needs your permission to send email from {user.email || 'your Google account'}. It can only send, not read your mail.</p>
+        {!HOST_CLIENT_ID && choice.kind === 'google' && <p className="text-sm text-ink-3">If Google says the Gmail API is off, <a className={quiet} href={enableUrl('gmail', choice.clientId)} target="_blank" rel="noreferrer">turn it on in your Google project</a> first.</p>}
+        <Button onClick={ask} busy={busy} icon={<GoogleLogoIcon size={20} weight="bold" />}>Allow sending email</Button>
+        {note && <Notice tone="error">{note}</Notice>}
+      </div>
+    )
+  }
+  // The sheet's own script sends, and it needs updating or permission once, on a computer.
+  return (
+    <div className="grid gap-3 rounded-xl border border-line bg-surface p-4">
+      <p className="text-ink-2">{sender === 'script-old' ? 'Your sheet\u2019s script is from before automatic emails. Update it once, on a computer:' : 'Your sheet\u2019s script is not allowed to send email yet. On a computer:'}</p>
+      <ol className="prose-text grid list-decimal gap-3 pl-6 text-ink-2 marker:font-bold marker:text-ink">
+        {sender === 'script-old' && (
+          <li><span className="mb-2 block">Copy the new script. It keeps your sheet's key, so the link stays the same.</span>{store instanceof LinkStore && <Copy text={store.script} label="Copy the new script" />}</li>
+        )}
+        {sender === 'script-old' && <li>Open the sheet, choose <b className="text-ink">Extensions</b>, then <b className="text-ink">Apps Script</b>. Replace everything with the new script and save.</li>}
+        <li>Choose <b className="text-ink">authorize</b> next to <b className="text-ink">Debug</b>, press <b className="text-ink">Run</b>, and allow access, including sending email as you.</li>
+        <li>Choose <b className="text-ink">Deploy</b>, <b className="text-ink">Manage deployments</b>, the pencil, then <b className="text-ink">Version: New version</b> and <b className="text-ink">Deploy</b>.</li>
+      </ol>
+      <p className="text-sm text-ink-3">Emails go from the Google account that owns the sheet. {again}</p>
+      {note && <Notice tone="error">{note}</Notice>}
     </div>
   )
 }
@@ -111,7 +164,7 @@ export function SettingsView() {
       {at === 'company' && <CompanyForm d={draft} set={setDraft} showErrors />}
       {at === 'scoring' && <CriteriaEditor criteria={criteria} set={setCriteria} leadTypes={types} setLeadTypes={setTypes} ai={ai} draft={draft} />}
       {at === 'key' && <AiForm ai={ai} set={setAi} />}
-      {at === 'mail' && <MailForm m={mail} set={setMail} />}
+      {at === 'mail' && <MailForm m={mail} set={setMail} status={<AutoStatus toGeneral={() => { setAt('general'); setMsg(null) }} />} />}
       {at === 'general' && <General />}
 
       {(dirty || msg) && (

@@ -30,6 +30,7 @@ export interface Lead {
   follow_up: string
   emailed: string // when an email was last handed to the user's mail app
   messaged: string // the same for WhatsApp
+  auto_mail: string // an email waiting to be sent by itself, as JSON (see automail.ts), or ''
   source: Source
   photo: string
 }
@@ -47,7 +48,7 @@ export function emptyLead(over: Partial<Lead> = {}): Lead {
   return {
     id: newId(), createdAt: Date.now(), by: '', name: '', job_title: '', company: '', phone: '', email: '', website: '',
     linkedin: '', city_country: '', industry: '', company_size: '', works_on: '', confidence: '', lead_type: NOT_RELEVANT,
-    scores: {}, fit: 0, temp: 'Unscored', why: '', reasoning: '', pitch: '', notes: '', follow_up: '', emailed: '', messaged: '', source: 'card', photo: '',
+    scores: {}, fit: 0, temp: 'Unscored', why: '', reasoning: '', pitch: '', notes: '', follow_up: '', emailed: '', messaged: '', auto_mail: '', source: 'card', photo: '',
     ...over,
   }
 }

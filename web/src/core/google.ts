@@ -1,13 +1,17 @@
 import { TryLater } from './later'
 
-/** Google sign-in (Identity Services token client) and an authorized fetch. Scope is drive.file only. */
+/**
+ * Google sign-in (Identity Services token client) and an authorized fetch.
+ * Scope is drive.file, plus gmail.send once the user allows automatic emails.
+ */
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file openid email profile'
+const SEND = 'https://www.googleapis.com/auth/gmail.send'
 /** Set by whoever hosts LeadLens. Optional: a user can enter their own in Settings instead. */
 export const HOST_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? ''
 
 interface TokenResponse { access_token?: string; expires_in?: number; scope?: string; error?: string }
-interface TokenClient { requestAccessToken(o?: { prompt?: string; login_hint?: string }): void; callback: (r: TokenResponse) => void }
+interface TokenClient { requestAccessToken(o?: { prompt?: string; login_hint?: string; scope?: string }): void; callback: (r: TokenResponse) => void }
 declare global {
   interface Window { google?: { accounts: { oauth2: { initTokenClient(o: object): TokenClient; revoke(t: string, cb?: () => void): void } } } }
 }
@@ -24,16 +28,21 @@ let failed: (e: Error) => void = () => {} // rejects the sign-in in progress
 let token = ''
 let expires = 0
 let email = '' // which account to renew, so Google does not ask again
+let wantSend = false // the user turned on automatic emails, so keep asking for gmail.send
+let granted = '' // the scopes Google gave last time
 
 // The access lasts about an hour and covers only files LeadLens made. Saved so a refresh does not sign the user out.
 const KEY = 'leadlens.google'
 function remember() {
-  try { localStorage.setItem(KEY, JSON.stringify({ clientId, token, expires, email })) } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ clientId, token, expires, email, wantSend, granted })) } catch { /* private mode */ }
 }
 function restore() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null')
-    if (s?.clientId === clientId) { token = String(s.token ?? ''); expires = Number(s.expires) || 0; email = String(s.email ?? '') }
+    if (s?.clientId === clientId) {
+      token = String(s.token ?? ''); expires = Number(s.expires) || 0; email = String(s.email ?? '')
+      wantSend = !!s.wantSend; granted = String(s.granted ?? '')
+    }
   } catch { /* nothing usable saved */ }
 }
 restore()
@@ -53,7 +62,8 @@ export function setClientId(id: string) {
   if (id === clientId) return
   clientId = id
   client = null
-  token = email = ''
+  token = email = granted = ''
+  wantSend = false
   expires = 0
   restore()
 }
@@ -72,7 +82,7 @@ async function ask(): Promise<string> {
   await loadScript()
   return new Promise((ok, fail) => {
     client ??= window.google!.accounts.oauth2.initTokenClient({
-      client_id: clientId, scope: SCOPE, callback: () => {},
+      client_id: clientId, scope: scopes(), callback: () => {},
       error_callback: () => failed(new Error('The Google window was closed or blocked. Try again.')),
     })
     failed = fail
@@ -80,16 +90,39 @@ async function ask(): Promise<string> {
       if (!r.access_token) return fail(new Error(r.error || 'Google sign-in was cancelled.'))
       if (r.scope && !r.scope.includes('drive.file')) return fail(new Error('LeadLens needs the Google Drive permission to save leads. Sign in again and tick its box.'))
       token = r.access_token
+      granted = r.scope ?? granted
       expires = Date.now() + (r.expires_in ?? 3600) * 1000 - 60_000
       remember()
       ok(token)
     }
-    client.requestAccessToken({ prompt: '', ...(email && { login_hint: email }) })
+    client.requestAccessToken({ prompt: '', scope: scopes(), ...(email && { login_hint: email }) })
   })
 }
 
+const scopes = () => (wantSend ? `${SCOPE} ${SEND}` : SCOPE)
+
+/** Whether Google let LeadLens send email for this user. */
+export const canSend = () => wantSend && granted.includes(SEND)
+
+/** Ask Google for permission to send email. Needs a click. Resolves with whether the user allowed it. */
+export async function allowSending(): Promise<boolean> {
+  wantSend = true
+  remember()
+  await signIn()
+  return canSend()
+}
+
+/** Send one message, already in Gmail's raw format, from the signed-in account. */
+export async function gmailSend(raw: string): Promise<void> {
+  await gfetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', body: JSON.stringify({ raw }) })
+}
+
+/** The signed-in address, so a sent email can show the sender's name. */
+export const account = () => email
+
 /** Drop the saved sign-in without taking LeadLens's permission away. */
 export function forget() {
+  granted = ''
   token = email = ''
   expires = 0
   try { localStorage.removeItem(KEY) } catch { /* ignore */ }
@@ -108,7 +141,7 @@ export function signedIn() {
 }
 
 /** Where to turn on an API. A client ID starts with its project's number, so the page opens on the right project. */
-export function enableUrl(api: 'drive' | 'sheets', id: string) {
+export function enableUrl(api: 'drive' | 'sheets' | 'gmail', id: string) {
   const project = id.trim().match(/^(\d+)-/)?.[1]
   return `https://console.cloud.google.com/apis/api/${api}.googleapis.com/overview${project ? '?project=' + project : ''}`
 }
@@ -117,7 +150,7 @@ export function enableUrl(api: 'drive' | 'sheets', id: string) {
 export function explain(status: number, body: string) {
   let text = body
   try { text = String(JSON.parse(body).error.message) } catch { /* not JSON */ }
-  const off = text.match(/(Google \w+ API) has not been used in project|(Google \w+ API) .*is disabled/)
+  const off = text.match(/((?:Google \w+|Gmail) API) has not been used in project|((?:Google \w+|Gmail) API) .*is disabled/)
   if (off) return `The ${off[1] ?? off[2]} is turned off in your Google project. Turn it on, wait a minute, then try again.`
   return `Google ${status}: ${text.slice(0, 300)}`
 }

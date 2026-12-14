@@ -1,4 +1,4 @@
-import { gfetch } from './google'
+import { canSend, gfetch } from './google'
 import { breakdown, emptyLead, isDuplicate, merge, waLink, type Lead } from './lead'
 import { Profile } from './profile'
 
@@ -21,7 +21,7 @@ export const COLUMNS: Col[] = [
   ['lead_type', 'Lead type'], ['fit', 'Fit %'], ['temp', 'Temperature'], ['why', 'Why this score'], ['pitch', 'Pitch / next step'],
   ['notes', 'Notes'], ['follow_up', 'Follow-up'], ['whatsapp', 'WhatsApp'], ['source', 'Source'], ['photo', 'Photo'],
   ['breakdown', 'Score breakdown'], ['reasoning', 'Score reasoning'], ['confidence', 'Read confidence'], ['scores', 'Score data'],
-  ['emailed', 'Emailed on'], ['messaged', 'WhatsApp sent on'],
+  ['emailed', 'Emailed on'], ['messaged', 'WhatsApp sent on'], ['auto_mail', 'Auto email'],
 ]
 export const HEADERS = COLUMNS.map((c) => c[1])
 
@@ -75,7 +75,19 @@ export interface LeadStore {
   savePhoto(scanId: string, blob: Blob): Promise<string>
   /** Add leads this store does not have yet, as they are. */
   addMissing(leads: Lead[]): Promise<number>
+  /** Change a lead as it is saved now, not as an open copy of it remembers it. Resolves with the saved lead, or null if `fn` changed nothing or it is gone. */
+  update(id: string, fn: (saved: Lead) => Lead | null): Promise<Lead | null>
+  /** What sends automatic emails for this store, and whether it is ready. */
+  sender(): Sender
 }
+
+/**
+ * none: nothing can send (leads on this device, or the demo).
+ * script / script-old / script-auth: the sheet's own script sends; it is ready, too old, or not yet allowed to send email.
+ * gmail / gmail-allow: this browser sends through Gmail; it is allowed, or still needs permission.
+ */
+export type Sender = 'none' | 'script' | 'script-old' | 'script-auth' | 'gmail' | 'gmail-allow'
+export const canQueue = (s: Sender) => s === 'script' || s === 'gmail'
 
 /** Saving rules shared by every store. A store only supplies reading, appending, writing and removing rows. */
 export abstract class RowStore implements LeadStore {
@@ -136,13 +148,32 @@ export abstract class RowStore implements LeadStore {
     })
   }
 
-  /** Update an existing lead, or add it if it is new. */
+  sender(): Sender { return 'none' }
+
+  /**
+   * Update an existing lead, or add it if it is new.
+   * The automatic email is kept as saved: it changes only through `update`, so a copy opened before it was sent cannot queue it again.
+   */
   saveLead(l: Lead) {
     return this.turn(async () => {
       const found = (await this.rows()).find((x) => x.lead.id === l.id)
-      if (found) await this.write(found, l)
-      else await this.append([l])
+      if (found) {
+        const s = found.lead
+        const sentSince = !!l.auto_mail && !s.auto_mail && !!s.emailed
+        l = { ...l, auto_mail: s.auto_mail, emailed: sentSince ? s.emailed : l.emailed }
+        await this.write(found, l)
+      } else await this.append([l])
       return l
+    })
+  }
+
+  update(id: string, fn: (saved: Lead) => Lead | null) {
+    return this.turn(async () => {
+      const found = (await this.rows()).find((x) => x.lead.id === id)
+      const next = found && fn(found.lead)
+      if (!found || !next) return null
+      await this.write(found, next)
+      return next
     })
   }
 
@@ -182,6 +213,7 @@ export class GoogleStore extends RowStore {
   private folderId = ''
 
   get url() { return this.sheet ? `https://docs.google.com/spreadsheets/d/${this.sheet.id}` : '' }
+  sender(): Sender { return canSend() ? 'gmail' : 'gmail-allow' }
 
   /** Find the user's LeadLens sheet and folder, creating them on first run. */
   async open(): Promise<void> {

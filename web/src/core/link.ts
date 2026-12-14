@@ -2,7 +2,7 @@ import script from './connector.gs?raw'
 import { TryLater } from './later'
 import type { Lead } from './lead'
 import type { Profile } from './profile'
-import { HEADERS, RowStore, fromRow, parseProfile, toRow, type Row } from './store'
+import { HEADERS, RowStore, fromRow, parseProfile, toRow, type Row, type Sender } from './store'
 
 /** A Google Sheet reached through a small script the user adds to it. No Google client ID or sign-in. */
 
@@ -34,6 +34,7 @@ export function readInvite(hash: string): string {
 export class LinkStore extends RowStore {
   url = ''
   private header: string[] = []
+  private mail: boolean | undefined // undefined: the script is from before automatic emails
   private endpoint: string
   private key: string
   constructor(link: string) {
@@ -61,11 +62,15 @@ export class LinkStore extends RowStore {
   }
 
   async open() {
-    const r = await this.call<{ url: string; header: string[]; profile: string }>('open', { header: HEADERS })
+    const r = await this.call<{ url: string; header: string[]; profile: string; mail?: boolean }>('open', { header: HEADERS })
     this.url = /^https:\/\/docs\.google\.com\//.test(r.url) ? r.url : ''
     this.header = r.header
     this.profile = parseProfile(r.profile)
+    this.mail = typeof r.mail === 'boolean' ? r.mail : undefined
   }
+  sender(): Sender { return this.mail === undefined ? 'script-old' : this.mail ? 'script' : 'script-auth' }
+  /** The script for this sheet, with its own key, to paste over an older one. */
+  get script() { return connectorScript(this.key) }
   async saveProfile(p: Profile) {
     await this.call('profile', { value: JSON.stringify(p) })
     this.profile = p

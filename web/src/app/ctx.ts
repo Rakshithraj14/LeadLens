@@ -5,7 +5,7 @@ import { readInvite } from '../core/link'
 import type { Channel } from '../core/mail'
 import type { Profile, Template } from '../core/profile'
 import type { StorageChoice } from '../core/storage'
-import type { LeadStore } from '../core/store'
+import type { LeadStore, Sender } from '../core/store'
 
 /** queued: next in line. waiting: on the device until the connection or sign-in is back. */
 export type JobStatus = 'queued' | 'waiting' | 'saving' | 'reading' | 'scoring' | 'filing' | 'done' | 'failed'
@@ -51,6 +51,14 @@ export interface App {
   choice: StorageChoice
   /** Switch where leads are saved. Resolves with a sentence to show the user. */
   connect(c: StorageChoice): Promise<string>
+  /** What sends automatic emails here, and whether it is ready. */
+  sender: Sender
+  /** Google sign-in only: ask Google for permission to send email. Needs a click. */
+  allowSending(): Promise<boolean>
+  /** Stop a queued email. Resolves false when it had already gone. */
+  cancelMail(id: string): Promise<boolean>
+  /** Send a failed automatic email again. */
+  retryMail(id: string): Promise<void>
 }
 
 export const AppCtx = createContext<App | null>(null)

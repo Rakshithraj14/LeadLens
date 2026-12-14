@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { Job, JobStatus } from '../app/ctx'
 import { preparePhoto, readQr, readText, toBase64 } from '../lib/image'
 import { AiError, aiErrorText, type AiSettings } from './ai'
+import { queueFor } from './automail'
 import { demoScan } from './demo'
 import { SignInNeeded, signedIn } from './google'
 import { isTemporary } from './later'
@@ -10,7 +11,7 @@ import { readAndScore } from './pipeline'
 import type { Profile } from './profile'
 import { qrContact } from './qr'
 import * as queue from './queue'
-import type { LeadStore } from './store'
+import { canQueue, type LeadStore } from './store'
 
 export interface Env {
   store: LeadStore; google: boolean; demo: boolean; by: string; profile: Profile; ai: AiSettings
@@ -122,7 +123,10 @@ export function createScans(env: { current: Env }, setJobs: Dispatch<SetStateAct
       // Without its photo an unread lead is empty, so keep the scan instead.
       if (photoError && leads.some((l) => l.temp === 'Needs review')) throw photoError
       update(id, { status: 'filing' })
-      const saved = await store.saveScan(id, leads.map((l) => ({ ...l, photo })))
+      // The follow-up email is written now and goes out by itself later, unless the user stops it. Repeat scans of someone keep their first one.
+      const me = rec.by === 'You' ? '' : rec.by
+      const mail = !demo && canQueue(store.sender())
+      const saved = await store.saveScan(id, leads.map((l) => ({ ...l, photo, auto_mail: mail ? queueFor(l, env.current.profile, me) : '' })))
       if (!demo && !loose.has(id)) await queue.remove(id)
       recs.delete(id); loose.delete(id)
       update(id, { status: 'done', leads: saved.leads, loose: false })

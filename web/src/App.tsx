@@ -3,6 +3,7 @@ import { MotionConfig, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppCtx, invite, loadAi, saveName, savedName, storeAi, type App as AppT, type Job, type Tab, type User } from './app/ctx'
 import { AiSettings } from './core/ai'
+import { cancel, rawMail, retry, sendDue } from './core/automail'
 import { DemoStore } from './core/demo'
 import { DeviceStore } from './core/device'
 import * as google from './core/google'
@@ -11,7 +12,7 @@ import { personalise, rescore as rescoreLead } from './core/pipeline'
 import type { Profile } from './core/profile'
 import { createScans, type Env } from './core/scans'
 import { copyLeads, loadChoice, makeStore, rememberChoice, type StorageChoice } from './core/storage'
-import type { LeadStore } from './core/store'
+import type { LeadStore, Sender } from './core/store'
 import { Intro } from './ui/Intro'
 import { Logo, Mark } from './ui/Logo'
 import { Button, Notice } from './ui/kit'
@@ -206,6 +207,26 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
     return () => window.removeEventListener('beforeunload', ask)
   }, [atRisk])
 
+  // Google sign-in has no script of its own, so this browser sends the automatic emails that are due, while LeadLens is open.
+  const [sender, setSender] = useState<Sender>(() => store.sender())
+  useEffect(() => setSender(store.sender()), [store])
+  useEffect(() => {
+    if (demo || sender !== 'gmail' || !profile.mail.auto.on) return
+    const go = async () => {
+      const r = await sendDue(store, profile, (m) => google.gmailSend(rawMail(m, google.account())))
+      if (r.sent || r.failed) await refresh()
+    }
+    const run = () => {
+      if (!google.signedIn() || navigator.onLine === false) return // waits for the user to continue with Google
+      // One tab sends, so two open tabs cannot send the same email.
+      const once = navigator.locks ? navigator.locks.request('leadlens-mail', { ifAvailable: true }, (l) => (l ? go() : undefined)) : go()
+      void Promise.resolve(once).catch(() => {}) // tried again next minute
+    }
+    run()
+    const t = setInterval(run, 60_000)
+    return () => clearInterval(t)
+  }, [demo, sender, profile, store, refresh])
+
   const renew = () => google.signIn().then(() => { setExpired(false); setRenewError(''); scans.resume(); return refresh() }, (e) => setRenewError(e instanceof Error ? e.message : 'Could not sign in. Try again.'))
 
   const app: AppT = useMemo(() => ({
@@ -216,8 +237,12 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
     },
     saveProfile: async (p) => { await store.saveProfile(p); setProfile(p) },
     scan: scans.scan, retry: scans.retry, typeIn: scans.typeIn, dismiss: (id) => void scans.dismiss(id),
-    saveLead: async (l) => {
-      await store.saveLead(l)
+    sender,
+    allowSending: async () => { const ok = await google.allowSending(); setSender(store.sender()); return ok },
+    cancelMail: async (id) => { const stopped = await cancel(store, id); await refresh(); return stopped },
+    retryMail: async (id) => { await retry(store, id); await refresh() },
+    saveLead: async (input) => {
+      const l = await store.saveLead(input) // keeps the automatic email as saved
       setLeads((ls) => ls.map((x) => (x.id === l.id ? l : x)))
       setJobs((js) => js.map((j) => ({ ...j, leads: j.leads?.map((x) => (x.id === l.id ? l : x)) })))
     },
@@ -229,7 +254,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
     rescore: (l) => (demo ? Promise.reject(new Error('Re-scoring is not available in the demo. Leave the demo and add your AI key to use it.')) : rescoreLead(profile, ai, l)),
     me: signature(user),
     personalise: (l, draft, channel) => (demo ? Promise.reject(new Error('The AI is not available in the demo. Leave the demo and add your AI key to use it.')) : personalise(profile, ai, l, draft, signature(user), channel)),
-  }), [demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, tab, leaveDemo, rename, choice, connect, setProfile, scans])
+  }), [demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, tab, leaveDemo, rename, choice, connect, setProfile, scans, sender])
 
   const active = jobs.filter((j) => j.status !== 'done' && j.status !== 'failed').length
   const nav: { id: Tab; label: string; Icon: Icon }[] = [

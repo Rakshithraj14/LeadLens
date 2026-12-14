@@ -25,16 +25,30 @@ const DEFAULT_CHAT = {
   strong: { subject: '', body: 'Hello {name}, this is {my_name} from {my_company}. Thank you for meeting with us at {event}. I believe we could be a strong fit for {company}. Would you be available for a 20-minute call this week?' },
 }
 
+/**
+ * Emails sent without a tap, after a wait in which the user can stop them.
+ * `who`: everyone with an email, or only leads that get the strong-fit version. `wait`: minutes after the scan.
+ */
+export const AutoSend = z.object({
+  on: z.boolean(),
+  who: z.enum(['all', 'strong']),
+  wait: z.number().int().min(1).max(1440),
+})
+export type AutoSend = z.infer<typeof AutoSend>
+export const DEFAULT_AUTO: AutoSend = { on: false, who: 'all', wait: 10 }
+
 /** Two follow-up emails and two WhatsApp messages (`chat`, no subject). Leads scoring `from` or more get `strong`, everyone else gets `thanks`. */
 export const MailSettings = z.object({
   from: z.number().int().min(0).max(100), thanks: Template, strong: Template,
   chat: z.object({ thanks: Template, strong: Template }).default(DEFAULT_CHAT),
+  auto: AutoSend.default(DEFAULT_AUTO), // off for profiles saved before automatic emails existed
 })
 export type MailSettings = z.infer<typeof MailSettings>
 
 export const DEFAULT_MAIL: MailSettings = {
   from: 75,
   chat: DEFAULT_CHAT,
+  auto: DEFAULT_AUTO,
   thanks: {
     subject: 'Thank you for meeting with {my_company}',
     body: 'Dear {name},\n\nThank you for taking the time to meet with us at {event}. It was a pleasure to speak with you and learn more about {company}.\n\nIf you have any questions or would like further information, please feel free to reply to this email.\n\nKind regards,\n{my_name}\n{my_company}',

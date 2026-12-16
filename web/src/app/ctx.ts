@@ -19,6 +19,7 @@ export interface Job { id: string; thumb: string; source: Source; status: JobSta
 export const isActive = (j: Job) => j.status !== 'done' && j.status !== 'failed' && j.status !== 'waiting'
 export interface User { name: string; email: string; picture: string }
 export type Tab = 'scan' | 'leads' | 'settings'
+export type Section = 'company' | 'scoring' | 'mail' | 'events' | 'ai' | 'storage' | 'account'
 
 export interface App {
   demo: boolean
@@ -58,6 +59,9 @@ export interface App {
   me: string
   tab: Tab
   setTab(t: Tab): void
+  /** The open part of Settings. null: the menu on a phone, the first part on a wide screen. */
+  section: Section | null
+  openSettings(s: Section | null): void
   leaveDemo(): void
   rename(name: string): void
   choice: StorageChoice

@@ -43,7 +43,7 @@ function Invite({ link, team }: { link: string; team: Team }) {
   const ready = !!mailTo(email)
   const local = /^(localhost|127\.|\[::1\])/.test(location.hostname)
   return (
-    <section className="grid gap-4 rounded-xl border border-line bg-surface p-4" aria-labelledby="invite-title">
+    <section className="grid gap-4 border-t border-line pt-5" aria-labelledby="invite-title">
       <div>
         <h4 id="invite-title" className="font-bold">Invite a teammate</h4>
         <p className="text-sm text-ink-2">They get a link that opens LeadLens with this sheet filled in. You send it from your own email.</p>
@@ -181,7 +181,7 @@ export function StorageForm({ current, start, onConnect, team, locked }: { curre
           {current?.kind === 'google' ? <p className="flex items-center gap-2 font-bold text-ok"><CheckIcon size={18} weight="bold" /> Signed in</p>
             : <div><Button type="submit" busy={busy} disabled={off || !/\.apps\.googleusercontent\.com$/.test(clientId.trim())} icon={<GoogleLogoIcon size={20} weight="bold" />}>Sign in with Google</Button></div>}
           {current?.kind === 'google' && team?.sheetUrl && (
-            <section className="grid grid-cols-1 gap-2 rounded-xl border border-line bg-surface p-4" aria-labelledby="share-title">
+            <section className="grid grid-cols-1 gap-2 border-t border-line pt-5" aria-labelledby="share-title">
               <h4 id="share-title" className="font-bold">Invite a teammate</h4>
               <p className="text-sm text-ink-2">Open the sheet, press Share and enter their email. They can then see and edit the leads in Google Sheets. To let them scan into the same list from LeadLens, use Sheet link instead.</p>
               <p className="text-sm"><Out href={team.sheetUrl}>Open the sheet</Out></p>

@@ -168,7 +168,7 @@ function Best() {
 }
 
 export function ScanView() {
-  const { jobs, scan, profile, ai, demo, setTab, event, changeEvent } = useApp()
+  const { jobs, scan, profile, ai, demo, openSettings, event, changeEvent } = useApp()
   const online = useSyncExternalStore(onlineEvents, () => navigator.onLine)
   const camera = useRef<HTMLInputElement>(null)
   const gallery = useRef<HTMLInputElement>(null)
@@ -183,10 +183,10 @@ export function ScanView() {
           <button onClick={changeEvent} aria-label={event ? 'Change event' : undefined} className="min-h-11 shrink-0 font-bold text-ink underline underline-offset-4">{event ? 'Change' : 'Add event'}</button>
         </div>
         {!ai.apiKey && !demo && presetOf(ai.preset).needsKey && (
-          <div className="mb-5"><Notice action={<button className="font-bold underline underline-offset-4" onClick={() => setTab('settings')}>Open Settings</button>}>Add your AI key so LeadLens can read cards.</Notice></div>
+          <div className="mb-5"><Notice action={<button className="font-bold underline underline-offset-4" onClick={() => openSettings('ai')}>Add key</button>}>Add your AI key so LeadLens can read cards.</Notice></div>
         )}
         {aiReady(ai) && !isDescribed(profile) && (
-          <div className="mb-5"><Notice action={<button className="font-bold underline underline-offset-4" onClick={() => setTab('settings')}>Open Settings</button>}>Say what your company sells so LeadLens can score your leads.</Notice></div>
+          <div className="mb-5"><Notice action={<button className="font-bold underline underline-offset-4" onClick={() => openSettings('company')}>Describe it</button>}>Say what your company sells so LeadLens can score your leads.</Notice></div>
         )}
         {!online && !demo && <div className="mb-5"><Notice>You are offline. Keep scanning: photos are stored on this device and sent when you are back online.</Notice></div>}
         <Viewport job={jobs.find((j) => !j.resumed)} onFile={scan} />

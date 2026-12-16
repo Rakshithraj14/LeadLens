@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useApp } from '../app/ctx'
 import { cleanName, dayOf, daysText, eventError, eventsOf, isOn, putEvent, sameEvent, type LeadEvent } from '../core/events'
 import { LinkStore } from '../core/link'
-import { Button, Field, Notice } from '../ui/kit'
+import { Button, Field, Notice, Panel, PanelBody } from '../ui/kit'
 import { ScriptSteps } from './Messages'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Could not save the event. Try again.')
@@ -103,12 +103,13 @@ export function EventList() {
   }
   return (
     <div className="grid gap-4">
+      <Panel>
       {profile.events.length ? (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="divide-y divide-line">
           {[...profile.events].sort((a, b) => b.start.localeCompare(a.start)).map((e) => {
             const n = count(e.name)
             return (
-              <li key={e.name} className="py-3">
+              <li key={e.name} className="px-4 py-3 sm:px-5">
                 {editing === e.name ? (
                   <div className="py-2">
                     <EventForm initial={e} lockName={n > 0} submit="Save event" onSave={async (x) => { await saveEvents((all) => putEvent(all, x, e.name)); setEditing(null) }}>
@@ -130,14 +131,16 @@ export function EventList() {
             )
           })}
         </ul>
-      ) : editing === null && <p className="text-ink-2">No events yet.</p>}
-      {error && <Notice tone="error">{error}</Notice>}
-      {editing === ''
-        ? <EventForm submit="Add event" initial={{ name: '', start: today, end: today }} onSave={async (e) => { await saveEvents((all) => putEvent(all, e)); setEditing(null) }}>
+      ) : editing === null && <p className="p-4 text-left text-ink-2 sm:p-5">No events yet. Add one and new scans are saved under it while it runs.</p>}
+      {editing === '' && <PanelBody>
+        <EventForm submit="Add event" initial={{ name: '', start: today, end: today }} onSave={async (e) => { await saveEvents((all) => putEvent(all, e)); setEditing(null) }}>
             <Button type="button" variant="quiet" onClick={() => setEditing(null)}>Cancel</Button>
           </EventForm>
-        : <div><Button variant="ghost" icon={<PlusIcon size={18} />} onClick={() => { setError(''); setEditing('') }}>Add event</Button></div>}
-      {store.url && <p className="text-sm text-ink-3">Each event gets its own tab in your sheet once it has a lead. Those tabs update by themselves, so change leads here or in the main tab.</p>}
+      </PanelBody>}
+      </Panel>
+      {error && <Notice tone="error">{error}</Notice>}
+      {editing !== '' && <div><Button variant="ghost" icon={<PlusIcon size={18} />} onClick={() => { setError(''); setEditing('') }}>Add event</Button></div>}
+      {store.url && <p className="text-left text-sm text-ink-3">Each event gets its own tab in your sheet once it has a lead. Those tabs update by themselves, so change leads here or in the main tab.</p>}
       {store instanceof LinkStore && !store.eventTabs && <ScriptSteps old why="Your sheet’s script is from before event tabs. Leads are still saved with their event. To get the tabs, update it once, on a computer:" />}
     </div>
   )

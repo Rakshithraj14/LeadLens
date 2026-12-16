@@ -1,11 +1,11 @@
-import { GoogleLogoIcon, PencilSimpleIcon } from '@phosphor-icons/react'
-import { useId, useState } from 'react'
+import { EnvelopeSimpleIcon, GoogleLogoIcon, PencilSimpleIcon, WhatsappLogoIcon } from '@phosphor-icons/react'
+import { useState } from 'react'
 import { useApp } from '../app/ctx'
 import { HOST_CLIENT_ID, alsoSend, enableUrl } from '../core/google'
 import { LinkStore } from '../core/link'
 import { KINDS, TAGS, fillMail, mailError, templates, type MailKind } from '../core/mail'
 import type { MailSettings, Template } from '../core/profile'
-import { Button, Field, Notice, Segmented } from '../ui/kit'
+import { Button, Field, Notice, Panel, PanelBody, Row, Segmented } from '../ui/kit'
 import { Copy } from './StorageForm'
 
 const quiet = 'min-h-11 font-bold text-ink underline underline-offset-4'
@@ -16,23 +16,20 @@ const DAY = 1440 // minutes; the longest wait
 function Wait({ value, set }: { value: number; set: (n: number) => void }) {
   const [hours, setHours] = useState(value % 60 === 0)
   const [text, setText] = useState<string | null>(null) // what is being typed, which can be empty for a moment
-  const id = useId()
   const step = hours && value % 60 === 0 ? 60 : 1 // 90 minutes is not a whole number of hours
   const limit = (n: number) => Math.min(DAY / step, Math.max(1, Math.round(n)))
   const box = 'min-h-12 rounded-xl border border-line bg-surface px-4 text-ink outline-none focus:border-accent'
   return (
-    <div className="grid justify-items-start gap-2">
-      <label htmlFor={id} className="font-bold">Send after the scan</label>
+    <Row title="Send after the scan" hint="From 1 minute to 24 hours.">
       <div className="flex gap-2">
-        <input id={id} type="number" inputMode="numeric" min={1} max={DAY / step} className={`${box} tabular w-24`} value={text ?? value / step}
+        <input type="number" inputMode="numeric" min={1} max={DAY / step} aria-label="Send after the scan" className={`${box} tabular w-24`} value={text ?? value / step}
           onChange={(e) => { setText(e.target.value); if (Number(e.target.value) > 0) set(limit(Number(e.target.value)) * step) }} onBlur={() => setText(null)} />
         <select aria-label="Minutes or hours" className={`${box} pr-8`} value={step === 60 ? 'h' : 'm'}
           onChange={(e) => { const h = e.target.value === 'h'; setHours(h); set(Math.min(DAY, (value / step) * (h ? 60 : 1))) }}>
           <option value="m">minutes</option><option value="h">hours</option>
         </select>
       </div>
-      <p className="text-left text-sm text-ink-3">From 1 minute to 24 hours.</p>
-    </div>
+    </Row>
   )
 }
 
@@ -71,7 +68,6 @@ export function Messages({ m, set, dirty, turnOn, toGoogle }: { m: MailSettings;
   const [chat, setChat] = useState(false)
   const [editing, setEditing] = useState(false)
   const [checking, setChecking] = useState(false) // switched on, and looking through the emails
-  const [options, setOptions] = useState(false)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const a = m.auto
@@ -111,28 +107,23 @@ export function Messages({ m, set, dirty, turnOn, toGoogle }: { m: MailSettings;
   const google = <GoogleLogoIcon size={20} weight="bold" />
 
   return (
-    <div className="grid grid-cols-1 gap-6">
-      <section className="grid grid-cols-1 gap-3" aria-label="Automatic emails">
-        <button role="switch" aria-checked={on} onClick={toggle} disabled={busy} className="flex min-h-12 items-center justify-between gap-4 text-left">
-          <span className="font-display text-lg font-extrabold">Send emails automatically</span>
+    <div className="grid grid-cols-1 gap-8">
+      <Panel>
+        <button role="switch" aria-checked={on} onClick={toggle} disabled={busy} className="flex w-full items-center justify-between gap-6 p-4 text-left sm:p-5">
+          <span>
+            <span className="block font-bold">Send emails automatically</span>
+            <span className="block text-sm text-ink-2">{on ? 'Each new lead gets its email by itself.' : 'Off. You send each one yourself from the lead.'}</span>
+          </span>
           <span aria-hidden className={`flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors ${on ? 'justify-end bg-accent' : 'justify-start bg-ink-3'}`}><span className="size-6 rounded-full bg-white" /></span>
         </button>
+        {on && <Wait value={a.wait} set={(wait) => upd({ wait })} />}
         {on && (
-          <Wait value={a.wait} set={(wait) => upd({ wait })} />
+          <Row title="Who gets one" hint="Unclear cards, leads that are not relevant and your own colleagues are skipped.">
+            <div className="sm:w-64"><Segmented label="Who gets one" value={a.who} onChange={(who) => { upd({ who }); setKind('strong') }}
+              options={[{ value: 'all', label: 'Everyone' }, { value: 'strong', label: 'Hot leads only' }]} /></div>
+          </Row>
         )}
-        {on && (
-          <p className="flex items-center justify-between gap-4 text-left text-ink-2">
-            <span>{a.who === 'all' ? 'To everyone with an email' : 'To hot leads only'}.</span>
-            <button className={quiet} aria-expanded={options} onClick={() => setOptions(!options)}>{options ? 'Done' : 'Change'}</button>
-          </p>
-        )}
-        {on && options && (
-          <div className="grid gap-3">
-            <Segmented label="Who gets one" value={a.who} onChange={(who) => { upd({ who }); setKind('strong') }}
-              options={[{ value: 'all', label: 'Everyone' }, { value: 'strong', label: 'Hot leads only' }]} />
-            <p className="text-left text-sm text-ink-3">Skipped when the card was hard to read, the lead is not relevant, or they work at your company.</p>
-          </div>
-        )}
+        {(note || (on && (needsGoogle || needsScript)) || (a.on && (demo || sender === 'gmail' || sender === 'script' || sender === 'gmail-allow'))) && <PanelBody className="gap-3">
         {on && needsGoogle && (
           <div className="grid justify-items-start gap-3">
             <p className="text-left text-ink-2">Emails go from your own Gmail, so sign in first. Your leads are copied to a Google Sheet, and new ones are saved there.</p>
@@ -146,10 +137,14 @@ export function Messages({ m, set, dirty, turnOn, toGoogle }: { m: MailSettings;
         {a.on && sender === 'gmail' && <p className="text-left text-sm text-ink-3">Sent from {user.email} while LeadLens is open. About once an hour you need to continue with Google.</p>}
         {a.on && sender === 'script' && <p className="text-left text-sm text-ink-3">Sent by your Google Sheet, even when LeadLens is closed. It checks every 5 minutes, so an email can go up to 5 minutes later.</p>}
         {note && <Notice tone="error">{note}</Notice>}
-      </section>
+        </PanelBody>}
+      </Panel>
 
-      <section className="grid grid-cols-1 gap-4" aria-label={chat ? 'WhatsApp messages' : 'Emails'}>
-        <Segmented label="Kind of lead" value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k.kind, label: k.temp }))} />
+      <Panel title={checking ? 'Check each email once' : 'What they say'} hint="Hot, warm and cold leads each get their own message."><PanelBody className="gap-4">
+        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+          <Segmented label="Kind of lead" value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k.kind, label: k.temp }))} />
+          {!checking && <Segmented label="Channel" value={chat ? 'chat' : 'mail'} onChange={(c) => setChat(c === 'chat')} options={[{ value: 'mail', label: 'Email', icon: <EnvelopeSimpleIcon size={18} /> }, { value: 'chat', label: 'WhatsApp', icon: <WhatsappLogoIcon size={18} /> }]} />}
+        </div>
         {editing ? (
           <div className="grid gap-4">
             {!chat && <Field label="Subject" value={t[kind].subject} onChange={(e) => edit({ subject: e.target.value })} />}
@@ -161,17 +156,16 @@ export function Messages({ m, set, dirty, turnOn, toGoogle }: { m: MailSettings;
             <p className="whitespace-pre-line text-left text-ink-2 wrap-anywhere">{shown.body || 'No message'}</p>
           </div>
         )}
-        <p className="text-left text-sm text-ink-3">Score: {at.scores}. {editing ? '' : `Example for ${SAMPLE.name}.`}{!me && !editing ? ' Add your name in General to sign it.' : ''}</p>
+        <p className="text-left text-sm text-ink-3">Score: {at.scores}. {editing ? '' : `Example for ${SAMPLE.name}.`}{!me && !editing ? ' Add your name in Account to sign it.' : ''}</p>
         <div className="flex flex-wrap items-center gap-2">
           {checking && !needsGoogle && !needsScript && (next
             ? <Button onClick={() => { setEditing(false); setKind(next.kind) }}>Next: {next.temp}</Button>
             : <Button onClick={start} busy={busy} disabled={!!problem} icon={sender === 'gmail-allow' ? google : undefined}>{sender === 'gmail-allow' ? 'Allow and start sending' : 'Start sending'}</Button>)}
           <Button variant="ghost" onClick={() => setEditing(!editing)} icon={editing ? undefined : <PencilSimpleIcon size={18} />}>{editing ? 'See preview' : 'Edit'}</Button>
-          {!checking && <Button variant="quiet" className="ml-auto" onClick={() => setChat(!chat)}>{chat ? 'Show email' : 'Show WhatsApp'}</Button>}
         </div>
         {checking && problem && <Notice tone="error">{problem}</Notice>}
         {checking && !next && !needsGoogle && !needsScript && <p className="text-left text-sm text-ink-3">Starts with your next scan. Leads you already have are not emailed.{!HOST_CLIENT_ID && sender === 'gmail-allow' && choice.kind === 'google' && <> Needs the <a className="font-bold underline underline-offset-4" href={enableUrl('gmail', choice.clientId)} target="_blank" rel="noreferrer">Gmail API</a> turned on.</>}</p>}
-      </section>
+      </PanelBody></Panel>
     </div>
   )
 }

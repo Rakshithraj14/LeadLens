@@ -1,7 +1,7 @@
 import { ApertureIcon, DeviceMobileIcon, GearSixIcon, GoogleLogoIcon, ListBulletsIcon, TableIcon, type Icon } from '@phosphor-icons/react'
 import { MotionConfig, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppCtx, invite, loadAi, loadPick, saveName, savePick, savedName, storeAi, type App as AppT, type Job, type Tab, type User } from './app/ctx'
+import { AppCtx, invite, loadAi, loadPick, saveName, savePick, savedName, storeAi, type App as AppT, type Job, type Section, type Tab, type User } from './app/ctx'
 import { AiSettings } from './core/ai'
 import { cancel, rawMail, retry, revise, sendDue } from './core/automail'
 import { DemoStore } from './core/demo'
@@ -176,6 +176,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
   const [jobs, setJobs] = useState<Job[]>([])
   const [open, setOpen] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>(invite.link ? 'settings' : 'scan')
+  const [section, setSection] = useState<Section | null>(invite.link ? 'storage' : null)
 
   const [listError, setListError] = useState('')
   const refresh = useCallback(async () => {
@@ -258,7 +259,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
   const renew = () => google.signIn().then(() => { setExpired(false); setRenewError(''); scans.resume(); return refresh() }, (e) => setRenewError(e instanceof Error ? e.message : 'Could not sign in. Try again.'))
 
   const app: AppT = useMemo(() => ({
-    demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, setOpen, tab, setTab, leaveDemo, rename, choice,
+    demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, setOpen, tab, setTab, section, openSettings: (s) => { setSection(s); setTab('settings'); scrollTo(0, 0) }, leaveDemo, rename, choice,
     connect: async (c) => {
       scans.pause() // nothing may be saved to the old place while its leads are copied
       try { return await connect(c) } finally { setTimeout(() => scans.start().then(() => scans.resume())) }
@@ -302,7 +303,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
     rescore: (l) => (demo ? Promise.reject(new Error('Re-scoring is not available in the demo. Leave the demo and add your AI key to use it.')) : rescoreLead(profile, ai, l)),
     me: signature(user),
     personalise: (l, draft, channel) => (demo ? Promise.reject(new Error('The AI is not available in the demo. Leave the demo and add your AI key to use it.')) : personalise(profile, ai, l, draft, signature(user), channel)),
-  }), [demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, tab, leaveDemo, rename, choice, connect, signOut, atRisk, setProfile, scans, sender, event, asking])
+  }), [demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, tab, section, leaveDemo, rename, choice, connect, signOut, atRisk, setProfile, scans, sender, event, asking])
 
   const active = jobs.filter((j) => j.status !== 'done' && j.status !== 'failed').length
   const nav: { id: Tab; label: string; Icon: Icon }[] = [
@@ -310,7 +311,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
     { id: 'scan', label: 'Scan', Icon: ApertureIcon },
     { id: 'settings', label: 'Settings', Icon: GearSixIcon },
   ]
-  const go = (t: Tab) => { setTab(t); setChanging(false); scrollTo(0, 0) }
+  const go = (t: Tab) => { if (t === 'settings' && tab === t) setSection(null); setTab(t); setChanging(false); scrollTo(0, 0) }
 
   return (
     <AppCtx.Provider value={app}>
@@ -334,7 +335,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
                 ? <a href={store.url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center gap-2 rounded-xl px-3 hover:bg-sunken hover:text-ink"><TableIcon size={20} /> Open sheet</a>
                 : demo
                   ? <button onClick={leaveDemo} className="min-h-11 rounded-xl px-3 hover:bg-sunken hover:text-ink">Leave demo</button>
-                  : <button onClick={() => go('settings')} className="flex min-h-11 items-center gap-2 rounded-xl px-3 hover:bg-sunken hover:text-ink"><DeviceMobileIcon size={20} /> On this device</button>}
+                  : <button onClick={() => app.openSettings('storage')} className="flex min-h-11 items-center gap-2 rounded-xl px-3 hover:bg-sunken hover:text-ink"><DeviceMobileIcon size={20} /> On this device</button>}
             </div>
           </div>
         </header>

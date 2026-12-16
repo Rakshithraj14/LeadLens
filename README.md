@@ -28,7 +28,7 @@ Until you say what you sell and who you want to meet, leads are saved without a 
 
 ## Where leads are saved
 
-Choose in **Settings > General**. Leads already on the device are copied when you connect a sheet.
+Choose in **Settings > Storage**. Leads already on the device are copied when you connect a sheet.
 
 | Option | Setup | Good for |
 | --- | --- | --- |
@@ -60,13 +60,13 @@ QR codes are read on your device. Contact codes (vCard and MECARD) and LinkedIn,
 
 ## Events
 
-LeadLens asks which event you are at when you open **Scan** and none is running today: type its name and its first and last day, or skip. During those days new scans are saved under it without asking again. After the last day it asks for the next one, or you can extend the last. Tap **Change** on the Scan screen to switch, and manage the list in **Settings > General**. The list is saved with your settings, so people sharing a sheet share it.
+LeadLens asks which event you are at when you open **Scan** and none is running today: type its name and its first and last day, or skip. During those days new scans are saved under it without asking again. After the last day it asks for the next one, or you can extend the last. Tap **Change** on the Scan screen to switch, and manage the list in **Settings > Events**. The list is saved with your settings, so people sharing a sheet share it.
 
-Each lead remembers its event, follow-ups name it, and Leads can be filtered by it. In a Google Sheet every lead stays in the main tab, and each event also gets its own tab once it has a lead. An event tab is a formula that follows the main tab, so change leads in the app or in the main tab. Someone met at two events is one lead and shows in both tabs. A **Sheet link** set up before events needs the new script once for the tabs: **Settings > General** shows the steps.
+Each lead remembers its event, follow-ups name it, and Leads can be filtered by it. In a Google Sheet every lead stays in the main tab, and each event also gets its own tab once it has a lead. An event tab is a formula that follows the main tab, so change leads in the app or in the main tab. Someone met at two events is one lead and shows in both tabs. A **Sheet link** set up before events needs the new script once for the tabs: **Settings > Events** shows the steps.
 
 ## Follow-up messages
 
-Open a lead and tap **Email** or **WhatsApp**. LeadLens drafts the message for that kind of lead: **Hot** (75 or more) asks for a meeting, **Warm** (50 to 74) offers more information or a call, and **Cold** (under 50, or no score) is a plain thank-you. Edit them in **Settings > Messages**. You can have the AI personalise a draft from your notes.
+Open a lead and tap **Email** or **WhatsApp**. LeadLens drafts the message for that kind of lead: **Hot** (75 or more) asks for a meeting, **Warm** (50 to 74) offers more information or a call, and **Cold** (under 50, or no score) is a plain thank-you. Edit them in **Settings > Messages**. You can have the AI personalise a draft from your notes. The envelope on each row of **Leads** opens that message in Gmail straight away and marks the lead as emailed; tap **I did not send it** if you change your mind.
 
 By default LeadLens does not send anything. It opens the draft in Gmail, your mail app or WhatsApp, and you press Send. The lead is then marked with the date, which you can undo if you did not send it.
 
@@ -90,9 +90,9 @@ The queued email is kept in the sheet's **Auto email** column, and a sent one mo
 
 ## Invite teammates
 
-With a **Sheet link** connected, go to **Settings > General**, enter a teammate's email and send the invite from your own email. Its link opens LeadLens with your sheet filled in, and they tap **Connect sheet**. Each person adds their own AI key. LeadLens must be published at an address they can open.
+With a **Sheet link** connected, go to **Settings > Storage**, enter a teammate's email and send the invite from your own email. Its link opens LeadLens with your sheet filled in, and they tap **Connect sheet**. Each person adds their own AI key. LeadLens must be published at an address they can open.
 
-With **Google sign-in**, use Share in Google Sheets. Everyone with access is listed in **Settings > General**. Teammates can see and edit the leads there, but cannot scan into that sheet from LeadLens yet.
+With **Google sign-in**, use Share in Google Sheets. Everyone with access is listed in **Settings > Storage**. Teammates can see and edit the leads there, but cannot scan into that sheet from LeadLens yet.
 
 ## AI providers
 

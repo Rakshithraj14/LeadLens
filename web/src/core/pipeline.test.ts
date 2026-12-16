@@ -5,7 +5,7 @@ import { DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, Profile } from './profile'
 
 const profile = Profile.parse({ company: 'Acme', offer: 'x', idealCustomer: 'y', leadTypes: DEFAULT_LEAD_TYPES, criteria: DEFAULT_CRITERIA })
 const ai = AiSettings.parse({ preset: 'openai', apiKey: 'k', model: 'm' })
-const input = { id: 'S1', by: 'Sam', source: 'card' as const, image: { b64: 'x', mime: 'image/jpeg' }, photo: 'drive://p' }
+const input = { id: 'S1', by: 'Sam', source: 'photo' as const, image: { b64: 'x', mime: 'image/jpeg' }, photo: 'drive://p' }
 
 /** Fake provider: answers extract calls with `extract`, score calls with `score` (or a status code). */
 function fake(extract: unknown, score: unknown | number) {
@@ -46,6 +46,11 @@ describe('readAndScore', () => {
     const [l] = await readAndScore(profile, ai, { ...input, at: 5, qr: 'MECARD:N:Haddad,Mira;EMAIL:m@x.example;;' })
     expect(l).toMatchObject({ id: 'S1', name: 'Mira Haddad', email: 'm@x.example', createdAt: 5 })
     expect(l.temp).not.toBe('Needs review')
+  })
+  it('keeps a profile link from the QR code when nothing else can be read', async () => {
+    fake({ contacts: [] }, {})
+    const [l] = await readAndScore(profile, ai, { ...input, qr: 'https://www.linkedin.com/in/mira' })
+    expect(l).toMatchObject({ temp: 'Needs review', linkedin: 'https://www.linkedin.com/in/mira' })
   })
   it('throws NO_VISION so the caller can retry with OCR text', async () => {
     fake(400, {})

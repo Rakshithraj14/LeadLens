@@ -34,7 +34,7 @@ export function Welcome({ onStart, onConnect, onDemo, busy, error, clearError }:
             className="-mx-5 w-[calc(100%+2.5rem)] max-w-none mix-blend-lighten [mask-image:linear-gradient(#000_78%,transparent)] lg:order-2 lg:mx-0 lg:w-[118%]" />
           <div className="relative max-w-xl">
             <h1 className="font-display text-[clamp(2.5rem,5.2vw,4.25rem)] font-extrabold leading-[0.98] tracking-[-0.03em] text-balance">Know who to follow up with first.</h1>
-            <p className="mt-5 max-w-[46ch] text-lg text-ink-2">Photograph a business card. LeadLens reads it, scores the person for your business, and saves the lead.</p>
+            <p className="mt-5 max-w-[46ch] text-lg text-ink-2">Photograph a card, badge or QR code. LeadLens reads it, scores the person for your business, and saves the lead.</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Button onClick={onStart} busy={busy} className="min-h-14 px-7 text-lg sm:px-5 sm:text-base">Get started <ArrowRightIcon size={20} weight="bold" /></Button>
               <Button variant="ghost" disabled={busy} onClick={() => (HOST_CLIENT_ID ? void onConnect({ kind: 'google', clientId: HOST_CLIENT_ID }) : open(true))} icon={<GoogleLogoIcon size={22} weight="bold" />} className="min-h-14 px-7 text-lg sm:px-5 sm:text-base">Sign in with Google</Button>

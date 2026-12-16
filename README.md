@@ -2,7 +2,7 @@
 
 ![LeadLens](web/public/logo/LeadLens.png)
 
-Photograph a business card or badge. LeadLens reads it, scores the person against what your company sells, and saves the lead on your device or in your own Google Sheet.
+Photograph a business card, badge, QR code, brochure or booth sign. LeadLens reads it, scores the person against what your company sells, and saves the lead on your device or in your own Google Sheet.
 
 There is no LeadLens server. The app talks directly to the storage and the AI provider you choose, using your own key.
 
@@ -56,7 +56,7 @@ By default LeadLens does not send anything. It opens the draft in Gmail, your ma
 
 ### Automatic emails
 
-In **Settings > Messages**, switch on **Send emails automatically** and sign in with Google if you have not yet. LeadLens shows the hot, warm and cold emails one after the other; check them once and press **Start sending**. From your next scan on, each new lead's email goes out by itself 5 to 60 minutes after the scan (10 by default). Until then the lead shows when it will go and a **Don't send** button. You can send to everyone with an email, or only to hot leads.
+In **Settings > Messages**, switch on **Send emails automatically** and sign in with Google if you have not yet. LeadLens shows the hot, warm and cold emails one after the other; check them once and press **Start sending**. From your next scan on, each new lead's email goes out by itself 10, 15 or 30 minutes after the scan (10 by default). Until then the lead shows when it will go and a **Don't send** button. You can send to everyone with an email, or only to hot leads.
 
 If you correct a lead's name, email or score before its email goes, the email is written again to match.
 

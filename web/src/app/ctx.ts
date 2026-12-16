@@ -31,7 +31,7 @@ export interface App {
   loading: boolean
   refresh(): Promise<void>
   jobs: Job[]
-  scan(file: File, source: Source): void
+  scan(file: File): void
   retry(jobId: string): void
   /** Save the photo without reading it, and open it for typing. */
   typeIn(jobId: string): void

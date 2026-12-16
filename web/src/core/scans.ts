@@ -6,7 +6,7 @@ import { queueFor } from './automail'
 import { demoScan } from './demo'
 import { SignInNeeded, signedIn } from './google'
 import { isTemporary } from './later'
-import { emptyLead, newId, type Lead, type Source } from './lead'
+import { emptyLead, newId, type Lead } from './lead'
 import { readAndScore } from './pipeline'
 import type { Profile } from './profile'
 import { qrContact } from './qr'
@@ -71,9 +71,9 @@ export function createScans(env: { current: Env }, setJobs: Dispatch<SetStateAct
     }
   }
 
-  async function take(id: string, file: File, source: Source, by: string, at: number) {
+  async function take(id: string, file: File, by: string, at: number) {
     try {
-      const rec: queue.Queued = { id, blob: await preparePhoto(file), source, by, at }
+      const rec: queue.Queued = { id, blob: await preparePhoto(file), source: 'photo', by, at }
       await keep(rec)
       if (!env.current.demo) await keep({ ...rec, qr: await readQr(file) }) // the full-size photo reads small codes best
       enqueue(id)
@@ -140,10 +140,10 @@ export function createScans(env: { current: Env }, setJobs: Dispatch<SetStateAct
   }
 
   return {
-    scan(file: File, source: Source) {
+    scan(file: File) {
       const id = newId(), at = Date.now(), by = env.current.by
-      add({ id, source, status: 'saving', thumb: URL.createObjectURL(file), startedAt: at })
-      intake = intake.then(() => take(id, file, source, by, at))
+      add({ id, source: 'photo', status: 'saving', thumb: URL.createObjectURL(file), startedAt: at })
+      intake = intake.then(() => take(id, file, by, at))
     },
     retry: (id: string) => enqueue(id),
     typeIn: (id: string) => enqueue(id, true),

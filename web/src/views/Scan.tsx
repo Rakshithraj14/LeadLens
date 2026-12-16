@@ -1,29 +1,14 @@
-import { BookOpenIcon, ClockIcon, EnvelopeSimpleIcon, CameraIcon, IdentificationBadgeIcon, IdentificationCardIcon, ImagesIcon, StorefrontIcon, WarningIcon } from '@phosphor-icons/react'
+import { ClockIcon, EnvelopeSimpleIcon, CameraIcon, ImagesIcon, WarningIcon } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import { isActive, useApp, type Job, type JobStatus } from '../app/ctx'
 import { readAuto, whenText } from '../core/automail'
 import { presetOf } from '../core/ai'
-import type { Lead, Source } from '../core/lead'
-import { Button, Corners, FitRing, Notice, Segmented, TempBadge } from '../ui/kit'
-
-const SOURCES: { value: Source; label: string; icon: React.ReactNode }[] = [
-  { value: 'card', label: 'Card', icon: <IdentificationCardIcon size={18} /> },
-  { value: 'badge', label: 'Badge', icon: <IdentificationBadgeIcon size={18} /> },
-  { value: 'brochure', label: 'Brochure', icon: <BookOpenIcon size={18} /> },
-  { value: 'sign', label: 'Sign', icon: <StorefrontIcon size={18} /> },
-]
+import type { Lead } from '../core/lead'
+import { Button, Corners, FitRing, Notice, TempBadge } from '../ui/kit'
 
 export const STATUS: Record<JobStatus, string> = {
   queued: 'Next in line', waiting: 'Saved on this device', saving: 'Saving the photo', reading: 'Reading the details', scoring: 'Scoring the fit', filing: 'Saving the lead', done: 'Saved', failed: 'Not sent yet',
-}
-
-const HINT: Record<Source, string> = {
-  card: 'Fill the frame with the card. Tilted is fine, glare is not.',
-  badge: 'Get the name and the QR code in the frame.',
-  brochure: 'Capture the page with the company name and contacts.',
-  sign: 'Capture the company name and any contact details.',
-  manual: '',
 }
 
 export function LeadResult({ lead, onOpen }: { lead: Lead; onOpen: () => void }) {
@@ -46,7 +31,7 @@ export function LeadResult({ lead, onOpen }: { lead: Lead; onOpen: () => void })
   )
 }
 
-function Viewport({ job, source, onFile }: { job?: Job; source: Source; onFile: (f: File) => void }) {
+function Viewport({ job, onFile }: { job?: Job; onFile: (f: File) => void }) {
   const reduce = useReducedMotion()
   const { setOpen } = useApp()
   const [drag, setDrag] = useState(false)
@@ -82,8 +67,9 @@ function Viewport({ job, source, onFile }: { job?: Job; source: Source; onFile: 
           <motion.div key="empty" className="absolute inset-0 grid place-items-center p-10 text-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="max-w-[28ch]">
               <div className="mx-auto mb-4 aspect-[1.75] w-36 rounded-lg border-2 border-dashed border-white/25" />
-              <p className="font-bold text-white">{HINT[source]}</p>
-              <p className="mt-1 hidden text-sm text-white/60 pointer-fine:block">Or drop photos here.</p>
+              <p className="text-balance font-bold text-white">Card, badge, QR&nbsp;code, brochure or sign</p>
+              <p className="mt-1 text-sm text-white/70">Fill the frame and avoid glare.</p>
+              <p className="mt-1 hidden text-sm text-white/70 pointer-fine:block">Or drop photos here.</p>
             </div>
           </motion.div>
         )}
@@ -182,11 +168,10 @@ function Best() {
 
 export function ScanView() {
   const { jobs, scan, profile, ai, demo, setTab } = useApp()
-  const [source, setSource] = useState<Source>('card')
   const online = useSyncExternalStore(onlineEvents, () => navigator.onLine)
   const camera = useRef<HTMLInputElement>(null)
   const gallery = useRef<HTMLInputElement>(null)
-  const pick = (files: FileList | null) => { for (const f of Array.from(files ?? [])) scan(f, source) }
+  const pick = (files: FileList | null) => { for (const f of Array.from(files ?? [])) scan(f) }
 
   return (
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -197,8 +182,7 @@ export function ScanView() {
           <div className="mb-5"><Notice action={<button className="font-bold underline underline-offset-4" onClick={() => setTab('settings')}>Open Settings</button>}>Add your AI key so LeadLens can read cards.</Notice></div>
         )}
         {!online && !demo && <div className="mb-5"><Notice>You are offline. Keep scanning: photos are stored on this device and sent when you are back online.</Notice></div>}
-        <Segmented label="What are you scanning" value={source} options={SOURCES} onChange={setSource} />
-        <div className="mt-4"><Viewport job={jobs.find((j) => !j.resumed)} source={source} onFile={(f) => scan(f, source)} /></div>
+        <Viewport job={jobs.find((j) => !j.resumed)} onFile={scan} />
         <div className="mt-5 hidden justify-center pointer-fine:flex">
           <Button className="min-h-14 px-8 text-lg" icon={<ImagesIcon size={22} />} onClick={() => gallery.current?.click()}>Choose photos</Button>
         </div>

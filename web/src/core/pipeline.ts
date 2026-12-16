@@ -26,7 +26,7 @@ export async function readAndScore(profile: Profile, ai: AiSettings, input: Scan
     if (signal?.aborted) throw e
     contacts = withQr([], qr) // the code alone is enough
     const reason = e instanceof AiError ? aiErrorText(e) : 'No contact details found in this photo.'
-    if (!contacts.length) return [emptyLead({ ...base, id: input.id, temp: 'Needs review', why: `${reason} Open the photo and type the details.` })]
+    if (!contacts.length) return [emptyLead({ ...qr, ...base, id: input.id, temp: 'Needs review', why: `${reason} Open the photo and type the details.` })]
   }
   onScoring?.()
   return Promise.all(

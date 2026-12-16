@@ -1,7 +1,8 @@
 import { NOT_RELEVANT, type Criterion, type Profile, type Region } from './profile'
 
 export type Temp = 'Hot' | 'Warm' | 'Cold' | 'Unscored' | 'Needs review'
-export type Source = 'card' | 'badge' | 'brochure' | 'sign' | 'manual'
+/** Scans are 'photo': the AI works out what is in it. The other kinds are on leads and queued scans from before that. */
+export type Source = 'photo' | 'card' | 'badge' | 'brochure' | 'sign' | 'manual'
 
 export interface Lead {
   id: string

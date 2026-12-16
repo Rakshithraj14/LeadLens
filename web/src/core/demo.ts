@@ -15,7 +15,7 @@ const criteria: Criterion[] = [
   { key: 'strategic', label: 'Strategic fit', max: 5, guide: '5 strong; 2-3 some; 0 none.' },
 ]
 
-export const DEMO_PROFILE: Profile = Profile.parse({
+const BASE = Profile.parse({
   company: 'Fernhill Analytics',
   website: 'fernhill.example',
   offer: 'A managed data platform that turns messy operational data into dashboards and forecasts in weeks, not quarters.',
@@ -28,6 +28,8 @@ export const DEMO_PROFILE: Profile = Profile.parse({
     { label: 'GCC and India', points: 8, places: ['Saudi Arabia', 'Riyadh', 'Qatar', 'Doha', 'India', '+966', '+974', '+91'] },
   ],
 })
+
+export const DEMO_PROFILE: Profile = { ...BASE, mail: { ...BASE.mail, auto: { ...BASE.mail.auto, on: true } } }
 
 const min = 60_000
 function sample(over: Partial<Lead>, scores: Record<string, number>, ago: number): Lead {
@@ -64,7 +66,7 @@ const SAMPLES: Lead[] = [
 ]
 
 // One follow-up email still waiting to go, so the demo shows what automatic emails look like. The demo never sends it.
-SAMPLES[1].auto_mail = queueFor(SAMPLES[1], { ...DEMO_PROFILE, mail: { ...DEMO_PROFILE.mail, auto: { on: true, who: 'all', wait: 10 } } }, '')
+SAMPLES[1].auto_mail = queueFor(SAMPLES[1], DEMO_PROFILE, '')
 
 export class DemoStore extends RowStore {
   private leads: Lead[] = SAMPLES.map((l) => ({ ...l }))

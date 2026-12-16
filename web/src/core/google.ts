@@ -104,6 +104,9 @@ const scopes = () => (wantSend ? `${SCOPE} ${SEND}` : SCOPE)
 /** Whether Google let LeadLens send email for this user. */
 export const canSend = () => wantSend && granted.includes(SEND)
 
+/** Make the next sign-in also ask for permission to send email, so the user sees one Google window and not two. */
+export function alsoSend() { wantSend = true }
+
 /** Ask Google for permission to send email. Needs a click. Resolves with whether the user allowed it. */
 export async function allowSending(): Promise<boolean> {
   wantSend = true

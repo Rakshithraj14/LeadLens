@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { cancel, isDue, queueFor, rawMail, readAuto, retry, sendDue, skipReason } from './automail'
+import { cancel, isDue, queueFor, rawMail, readAuto, retry, revise, sendDue, skipReason } from './automail'
 import { DemoStore } from './demo'
 import { TryLater } from './later'
 import { emptyLead, type Lead } from './lead'
@@ -23,15 +23,31 @@ describe('which leads get an automatic email', () => {
     expect(skipReason(lead({ email: 'suraj@bean.example' }), on())).toMatch(/own company/)
     expect(skipReason(lead({ email: 'a@mail.bean.example' }), on())).toMatch(/own company/)
     expect(skipReason(lead({ email: 'a@notbean.example' }), on())).toBe('')
-    expect(skipReason(lead({ fit: 74 }), on({ who: 'strong' }))).toMatch(/under 75/)
+    expect(skipReason(lead({ fit: 74 }), on({ who: 'strong' }))).toMatch(/hot/)
     expect(skipReason(lead({ fit: 80, temp: 'Hot' }), on({ who: 'strong' }))).toBe('')
   })
   it('writes the email now, picked by score and signed by whoever scanned', () => {
     const m = readAuto(queueFor(lead({ fit: 80, temp: 'Hot' }), on({ wait: 15 }), 'Surya', T0))!
     expect(m).toMatchObject({ to: 'mira@saltline.example', subject: 'Next steps for Saltline and Bean & Co', name: 'Surya, Bean & Co', due: T0 + 15 * 60_000 })
     expect(m.body).toMatch(/^Dear Mira,[\s\S]*at Expo[\s\S]*Surya\nBean & Co$/)
-    expect(readAuto(queueFor(lead(), on(), '', T0))!.subject).toBe('Thank you for meeting with Bean & Co')
+    expect(readAuto(queueFor(lead(), on(), '', T0))!.subject).toBe('Following up from Bean & Co')
+    expect(readAuto(queueFor(lead({ fit: 20, temp: 'Cold' }), on(), '', T0))!.subject).toBe('Thank you for meeting with Bean & Co')
     expect(queueFor(lead({ email: '' }), on(), '')).toBe('')
+  })
+})
+
+describe('a queued email follows its lead', () => {
+  const l = lead({ auto_mail: queueFor(lead(), on(), 'Sam', T0) })
+  const was = readAuto(l.auto_mail)!
+  it('is written again when the lead is corrected, for the same time', () => {
+    expect(revise({ ...l, notes: 'Called' }, on())).toBeNull()
+    const m = readAuto(revise({ ...l, email: 'mira@new.example', name: 'Meera', temp: 'Hot', fit: 80 }, on())!.auto_mail)!
+    expect(m).toMatchObject({ id: was.id, due: was.due, to: 'mira@new.example', subject: 'Next steps for Saltline and Bean & Co' })
+    expect(m.body).toMatch(/^Dear Meera,[\s\S]*Sam\nBean & Co$/)
+  })
+  it('is dropped when it should no longer go, and waits while automatic emails are off', () => {
+    for (const over of [{ emailed: '2026-12-14 10:01' }, { email: '' }, { lead_type: 'Not relevant' }]) expect(revise({ ...l, ...over }, on())!.auto_mail).toBe('')
+    expect(revise({ ...l, name: 'Meera' }, base)).toBeNull()
   })
 })
 

@@ -3,7 +3,7 @@ import { MotionConfig, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppCtx, invite, loadAi, saveName, savedName, storeAi, type App as AppT, type Job, type Tab, type User } from './app/ctx'
 import { AiSettings } from './core/ai'
-import { cancel, rawMail, retry, sendDue } from './core/automail'
+import { cancel, rawMail, retry, revise, sendDue } from './core/automail'
 import { DemoStore } from './core/demo'
 import { DeviceStore } from './core/device'
 import * as google from './core/google'
@@ -242,7 +242,8 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
     cancelMail: async (id) => { const stopped = await cancel(store, id); await refresh(); return stopped },
     retryMail: async (id) => { await retry(store, id); await refresh() },
     saveLead: async (input) => {
-      const l = await store.saveLead(input) // keeps the automatic email as saved
+      let l = await store.saveLead(input) // keeps the automatic email as saved
+      if (revise(l, profile)) l = (await store.update(l.id, (s) => revise(s, profile))) ?? l
       setLeads((ls) => ls.map((x) => (x.id === l.id ? l : x)))
       setJobs((js) => js.map((j) => ({ ...j, leads: j.leads?.map((x) => (x.id === l.id ? l : x)) })))
     },

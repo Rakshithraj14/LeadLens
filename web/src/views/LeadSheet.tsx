@@ -6,7 +6,7 @@ import { aiErrorText } from '../core/ai'
 import { readAuto, whenText } from '../core/automail'
 import { devicePhoto, onDevice } from '../core/device'
 import { waLink, type Lead } from '../core/lead'
-import { fillMail, pickMail, templates, type Channel, type MailKind } from '../core/mail'
+import { KINDS, fillMail, pickMail, templates, type Channel, type MailKind } from '../core/mail'
 import type { Template } from '../core/profile'
 import { findSite, searchUrl, siteUrl } from '../core/site'
 import { fmtDate } from '../core/store'
@@ -70,8 +70,8 @@ function Sheet({ lead }: { lead: Lead }) {
   function write(c: Channel) {
     // Keep a draft the user has changed. Otherwise fill it again, in case the details were corrected.
     const t = templates(profile.mail, c)
-    if (!unsent.includes(c)) setDrafts({ ...drafts, [c]: { thanks: fillMail(t.thanks, d, profile, me), strong: fillMail(t.strong, d, profile, me) } })
-    setVersion(version ?? pickMail(d, profile.mail))
+    if (!unsent.includes(c)) setDrafts({ ...drafts, [c]: Object.fromEntries(KINDS.map(({ kind }) => [kind, fillMail(t[kind], d, profile, me)])) as Record<MailKind, Template> })
+    setVersion(version ?? pickMail(d))
     setWriting(c)
   }
   async function visit() {
@@ -128,7 +128,7 @@ function Sheet({ lead }: { lead: Lead }) {
     } catch (e) { setMsg({ tone: 'error', text: e instanceof Error ? e.message : 'Could not change it. Try again.' }) }
     finally { setBusy('') }
   }
-  const auto = readAuto(d.auto_mail)
+  const auto = d.emailed ? null : readAuto(d.auto_mail)
 
   const unread = d.temp === 'Needs review'
   const scored = d.temp !== 'Unscored' && !unread
@@ -210,6 +210,7 @@ function Sheet({ lead }: { lead: Lead }) {
                 </span>}>
                 <span className="block text-left wrap-anywhere">{auto.error
                   ? <>The automatic email to {auto.to} was not sent. {auto.error}</>
+                  : !profile.mail.auto.on ? <>An email to {auto.to} is waiting. Automatic emails are off, so it will not go until you turn them on.</>
                   : <>Follow-up email goes out by itself {whenText(auto)}, to {auto.to}.</>}</span>
               </Notice>
             )}
@@ -254,7 +255,7 @@ function Sheet({ lead }: { lead: Lead }) {
 
           <div className="grid content-start gap-8 p-5 md:overflow-y-auto md:p-8">
             {writing && version && drafts[writing]
-              ? <MailDraft key={writing} channel={writing} kind={version} setKind={setVersion} from={profile.mail.from}
+              ? <MailDraft key={writing} channel={writing} kind={version} setKind={setVersion}
                   to={writing === 'chat' ? d.phone : d.email} setTo={(v) => { setAsk(''); setD({ ...d, [writing === 'chat' ? 'phone' : 'email']: v }) }}
                   draft={drafts[writing][version]} personalise={(t) => personalise(d, t, writing)}
                   setDraft={(t) => { setAsk(''); setUnsent((u) => [...new Set([...u, writing])]); setDrafts((x) => ({ ...x, [writing]: { ...x[writing]!, [version]: t } })) }}

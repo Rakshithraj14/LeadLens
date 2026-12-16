@@ -94,8 +94,8 @@ function People({ store, email }: { store: GoogleStore; email: string }) {
 }
 
 /** Choose where leads are saved. `current` is missing on the welcome screen, where only sheets are offered. */
-export function StorageForm({ current, onConnect, team, locked }: { current?: StorageChoice; team?: Team; onConnect: (c: StorageChoice) => Promise<string>; locked?: string }) {
-  const [kind, setKind] = useState<Kind>(invite.link ? 'link' : current?.kind ?? 'link')
+export function StorageForm({ current, start, onConnect, team, locked }: { current?: StorageChoice; start?: Kind; team?: Team; onConnect: (c: StorageChoice) => Promise<string>; locked?: string }) {
+  const [kind, setKind] = useState<Kind>(invite.link ? 'link' : start ?? current?.kind ?? 'link')
   const [key] = useState(ownKey)
   const [link, setLink] = useState(invite.link || (current?.kind === 'link' ? current.link : ''))
   const [invited, setInvited] = useState(!!invite.link)
@@ -170,10 +170,11 @@ export function StorageForm({ current, onConnect, team, locked }: { current?: St
               <Field label="Google client ID" autoComplete="off" spellCheck={false} placeholder="1234-abc.apps.googleusercontent.com" value={clientId} onChange={(e) => setClientId(e.target.value)}
                 hint={`Create a Web application client and add ${location.origin} as an authorised JavaScript origin. It is not a secret.`} />
               <p className="mt-2 text-sm"><Out href="https://console.cloud.google.com/apis/credentials">Google Cloud credentials</Out></p>
-              <p className="mt-4 text-sm text-ink-2">Turn on both of these in the same Google project, or sign-in will fail:</p>
+              <p className="mt-4 text-sm text-ink-2">Turn these on in the same Google project. Sign-in needs the first two, automatic emails need Gmail:</p>
               <ul className="flex flex-wrap gap-x-6 text-sm">
                 <li className="flex min-h-11 items-center"><Out href={enableUrl('drive', clientId)}>Enable Google Drive API</Out></li>
                 <li className="flex min-h-11 items-center"><Out href={enableUrl('sheets', clientId)}>Enable Google Sheets API</Out></li>
+                <li className="flex min-h-11 items-center"><Out href={enableUrl('gmail', clientId)}>Enable Gmail API</Out></li>
               </ul>
             </div>
           )}

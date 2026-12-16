@@ -15,6 +15,7 @@ export interface AutoMail {
   subject: string
   body: string
   name: string // the sender's display name
+  me?: string // who signs it, to write it again if the lead is corrected
   due: number // ms
   error?: string // why it was not sent; it then waits for the user
 }
@@ -43,21 +44,36 @@ export function skipReason(l: Lead, p: Profile): string {
   const own = domain(p.website)
   const theirs = to.split('@')[1].toLowerCase()
   if (own && (theirs === own || theirs.endsWith('.' + own))) return 'Someone from your own company.'
-  if (a.who === 'strong' && pickMail(l, p.mail) !== 'strong') return `Scores under ${p.mail.from}.`
+  if (a.who === 'strong' && pickMail(l) !== 'strong') return 'Not a hot lead.'
   return ''
 }
 
 /** The email to queue for a new lead, as the JSON kept on the lead, or '' when it gets none. `me` signs it. */
 export function queueFor(l: Lead, p: Profile, me: string, now = Date.now()): string {
   if (skipReason(l, p)) return ''
-  const t = fillMail(p.mail[pickMail(l, p.mail)], l, p, me)
+  const t = fillMail(p.mail[pickMail(l)], l, p, me)
   const m: AutoMail = {
     id: 'M' + now.toString(36) + Math.random().toString(36).slice(2, 6),
     to: mailTo(l.email), subject: t.subject, body: t.body,
-    name: [me, p.company].filter(Boolean).join(', '),
+    name: [me, p.company].filter(Boolean).join(', '), me,
     due: now + p.mail.auto.wait * 60_000,
   }
   return JSON.stringify(m)
+}
+
+/**
+ * The lead with its queued email brought in line with it, or null when nothing needs to change.
+ * A corrected address, name or score writes the email again for the same time. One the user already emailed, or who should not get one now, loses it.
+ */
+export function revise(l: Lead, p: Profile): Lead | null {
+  const old = readAuto(l.auto_mail)
+  if (!old) return null
+  if (l.emailed) return { ...l, auto_mail: '' }
+  if (!p.mail.auto.on) return null // waits until they are on again
+  const made = readAuto(queueFor(l, p, old.me ?? (l.by === 'You' ? '' : l.by)))
+  if (!made) return { ...l, auto_mail: '' }
+  if (made.to === old.to && made.subject === old.subject && made.body === old.body) return null
+  return { ...l, auto_mail: JSON.stringify({ ...made, id: old.id, due: old.due }) }
 }
 
 /** When a queued email goes, in words: "at 14:32", or soon once it is due (the sender checks every few minutes). */

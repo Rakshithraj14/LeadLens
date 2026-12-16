@@ -27,7 +27,8 @@ const HINT: Record<Source, string> = {
 }
 
 export function LeadResult({ lead, onOpen }: { lead: Lead; onOpen: () => void }) {
-  const auto = readAuto(lead.auto_mail)
+  const { profile } = useApp()
+  const auto = profile.mail.auto.on && !lead.emailed ? readAuto(lead.auto_mail) : null
   return (
     <motion.button layoutId={'lead-' + lead.id} data-lead={lead.id} onClick={onOpen}
       className="flex w-full items-start gap-4 rounded-2xl bg-surface p-4 text-left text-ink shadow-lg ring-1 ring-line">

@@ -1,11 +1,11 @@
-import { ArrowSquareOutIcon, CheckIcon, EnvelopeSimpleIcon, PlusIcon, SparkleIcon, TrashIcon, WarningIcon, WhatsappLogoIcon } from '@phosphor-icons/react'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { ArrowSquareOutIcon, CheckIcon, PlusIcon, SparkleIcon, TrashIcon, WarningIcon } from '@phosphor-icons/react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { AiSettings, PRESETS, aiErrorText, callAI, checkAI, listModels, presetOf } from '../core/ai'
 import { parseJSON } from '../core/lead'
-import { TAGS, mailError, templates, type Channel, type MailKind } from '../core/mail'
-import { Criterion, DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, DEFAULT_MAIL, NOT_RELEVANT, Profile, type MailSettings, type Region, type Template } from '../core/profile'
+import { mailError } from '../core/mail'
+import { Criterion, DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, DEFAULT_MAIL, NOT_RELEVANT, Profile, type MailSettings, type Region } from '../core/profile'
 import { criteriaPrompt } from '../core/prompts'
-import { Button, Field, Notice, Segmented } from '../ui/kit'
+import { Button, Field, Notice } from '../ui/kit'
 
 /* ---------------------------------------------------------------- company */
 
@@ -242,67 +242,4 @@ export function buildProfile(d: CompanyDraft, criteria: Criterion[], leadTypes: 
     leadTypes: [...new Set(leadTypes)], criteria, regions: regionsFrom(d, criteria), mail,
   })
   return r.success ? { profile: r.data } : { error: r.error.issues[0]?.message ?? 'Check the settings.' }
-}
-
-/* ---------------------------------------------------------------- messages */
-
-const Labeled = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="grid gap-1.5"><span className="text-sm font-bold text-ink-2">{label}</span>{children}</div>
-)
-
-/** Whether follow-up emails go out by themselves. `status` says whether this sheet can send them. */
-function AutoForm({ m, set, status }: { m: MailSettings; set: (m: MailSettings) => void; status?: ReactNode }) {
-  const a = m.auto
-  const upd = (patch: Partial<MailSettings['auto']>) => set({ ...m, auto: { ...a, ...patch } })
-  return (
-    <section className="grid gap-4" aria-labelledby="auto-title">
-      <div>
-        <h3 id="auto-title" className="font-display text-lg font-extrabold">Send automatically</h3>
-        <p className="text-ink-2">Each new lead's email goes out by itself after a short wait. Until then you can stop it from the lead.</p>
-      </div>
-      <Segmented label="Send automatically" value={a.on ? 'on' : 'off'} onChange={(v) => upd({ on: v === 'on' })}
-        options={[{ value: 'off', label: 'Off, I press Send' }, { value: 'on', label: 'On' }]} />
-      {a.on && (
-        <>
-          <Labeled label="Who gets one">
-            <Segmented label="Who gets one" value={a.who} onChange={(who) => upd({ who })}
-              options={[{ value: 'all', label: 'Everyone with an email' }, { value: 'strong', label: `Strong fit, ${m.from}+` }]} />
-          </Labeled>
-          <Labeled label="Wait before sending">
-            <Segmented label="Wait before sending" value={String(a.wait)} onChange={(v) => upd({ wait: Number(v) })}
-              options={[...new Set([5, 10, 30, 60, a.wait])].sort((x, y) => x - y).map((n) => ({ value: String(n), label: n < 60 ? `${n} min` : n === 60 ? '1 hour' : `${Math.round(n / 60)} hours` }))} />
-          </Labeled>
-          <p className="text-sm text-ink-3">Never sent to cards without an email, cards that were hard to read, leads marked {NOT_RELEVANT.toLowerCase()}, or people at your own company. Scanning someone again does not send a second email.</p>
-          {status}
-        </>
-      )}
-    </section>
-  )
-}
-
-export function MailForm({ m, set, status }: { m: MailSettings; set: (m: MailSettings) => void; status?: ReactNode }) {
-  const [channel, setChannel] = useState<Channel>('mail')
-  const chat = channel === 'chat'
-  const t = templates(m, channel)
-  const upd = (k: MailKind, patch: Partial<Template>) => set(chat ? { ...m, chat: { ...m.chat, [k]: { ...t[k], ...patch } } } : { ...m, [k]: { ...t[k], ...patch } })
-  const edit = (k: MailKind, title: string, body: string) => (
-    <section className="grid gap-4" aria-label={title}>
-      <div>
-        <h3 className="font-display text-lg font-extrabold">{title}</h3>
-        <p className="text-ink-2">{body}</p>
-      </div>
-      {!chat && <Field label="Subject" value={t[k].subject} onChange={(e) => upd(k, { subject: e.target.value })} />}
-      <Field label="Message" multiline rows={chat ? 5 : 10} value={t[k].body} onChange={(e) => upd(k, { body: e.target.value })} />
-    </section>
-  )
-  return (
-    <div className="grid gap-8">
-      <AutoForm m={m} set={set} status={status} />
-      <Field label="Strong fit starts at this score" type="number" inputMode="numeric" min={0} max={100} className="max-w-64" value={m.from} onChange={(e) => set({ ...m, from: Number(e.target.value) })} />
-      <Segmented label="Message type" value={channel} onChange={setChannel} options={[{ value: 'mail', label: 'Email', icon: <EnvelopeSimpleIcon size={18} /> }, { value: 'chat', label: 'WhatsApp', icon: <WhatsappLogoIcon size={18} /> }]} />
-      <Notice>LeadLens fills in {TAGS.join(', ')} for each lead.</Notice>
-      {edit('thanks', 'Thank you', 'A formal note for anyone you met.')}
-      {edit('strong', 'Strong fit', `Your default for leads that score ${m.from} or more.`)}
-    </div>
-  )
 }

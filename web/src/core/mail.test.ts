@@ -6,13 +6,17 @@ import { DEFAULT_MAIL, MailSettings } from './profile'
 const p = { company: 'Bean & Co', event: 'Expo' }
 
 describe('follow-up emails', () => {
-  it('picks by score, and never treats an unscored lead as a strong fit', () => {
-    expect(pickMail({ fit: 75, temp: 'Hot' }, DEFAULT_MAIL)).toBe('strong')
-    expect(pickMail({ fit: 74, temp: 'Warm' }, DEFAULT_MAIL)).toBe('thanks')
-    expect(pickMail({ fit: 0, temp: 'Unscored' }, { ...DEFAULT_MAIL, from: 0 })).toBe('thanks')
+  it('picks by badge, and never treats an unscored lead as hot', () => {
+    expect((['Hot', 'Warm', 'Cold', 'Unscored', 'Needs review'] as const).map((temp) => pickMail({ temp }))).toEqual(['strong', 'warm', 'thanks', 'thanks', 'thanks'])
+  })
+  it('gives settings saved with two messages a warm one, keeping wording the user wrote', () => {
+    const { warm: _, chat: { warm: __, ...chat }, ...old } = DEFAULT_MAIL
+    expect(MailSettings.parse({ ...old, chat })).toEqual(DEFAULT_MAIL)
+    const mine = { subject: 'Danke', body: 'Hallo {name}' }
+    expect(MailSettings.parse({ ...old, chat, thanks: mine }).warm).toEqual(mine)
   })
   it('fills details and words around missing ones', () => {
-    for (const t of [DEFAULT_MAIL.thanks, DEFAULT_MAIL.strong]) {
+    for (const t of [DEFAULT_MAIL.thanks, DEFAULT_MAIL.warm, DEFAULT_MAIL.strong]) {
       const full = fillMail(t, { name: 'Mira', company: 'Saltline' }, p, 'Sam')
       expect(full.body).toContain('Dear Mira,')
       expect(full.body).toMatch(/at Expo/)
@@ -55,7 +59,7 @@ describe('follow-up emails', () => {
   })
   it('explains bad settings and bad AI replies', () => {
     expect(mailError(DEFAULT_MAIL)).toBe('')
-    expect(mailError({ ...DEFAULT_MAIL, from: 101 })).toMatch(/0 to 100/)
+    expect(mailError({ ...DEFAULT_MAIL, warm: { subject: '', body: 'Hi' } })).toMatch(/all three/)
     expect(mailError({ ...DEFAULT_MAIL, thanks: { subject: 'Hi {nmae}', body: 'x' } })).toMatch(/\{nmae\}/)
     expect(mailFrom('```json\n{"subject":"Hi","body":"a\\nb"}\n```')).toEqual({ subject: 'Hi', body: 'a\nb' })
     expect(() => mailFrom('Sure!')).toThrow()

@@ -50,13 +50,15 @@ QR codes are read on your device. Contact codes (vCard and MECARD) and LinkedIn,
 
 ## Follow-up messages
 
-Open a lead and tap **Email** or **WhatsApp**. LeadLens drafts one of two versions: a formal thank-you, or your strong-fit message when the lead scores at or above the number you choose (75 by default). Edit them in **Settings > Messages**. You can have the AI personalise a draft from your notes.
+Open a lead and tap **Email** or **WhatsApp**. LeadLens drafts the message for that kind of lead: **Hot** (75 or more) asks for a meeting, **Warm** (50 to 74) offers more information or a call, and **Cold** (under 50, or no score) is a plain thank-you. Edit them in **Settings > Messages**. You can have the AI personalise a draft from your notes.
 
 By default LeadLens does not send anything. It opens the draft in Gmail, your mail app or WhatsApp, and you press Send. The lead is then marked with the date, which you can undo if you did not send it.
 
 ### Automatic emails
 
-Turn on **Send automatically** in **Settings > Messages** and each new lead's email goes out by itself, 5 to 60 minutes after the scan (10 by default). Until then the lead shows when it will go and a **Don't send** button. You can send to everyone with an email, or only to strong-fit leads.
+In **Settings > Messages**, switch on **Send emails automatically** and sign in with Google if you have not yet. LeadLens shows the hot, warm and cold emails one after the other; check them once and press **Start sending**. From your next scan on, each new lead's email goes out by itself 5 to 60 minutes after the scan (10 by default). Until then the lead shows when it will go and a **Don't send** button. You can send to everyone with an email, or only to hot leads.
+
+If you correct a lead's name, email or score before its email goes, the email is written again to match.
 
 No email is queued for a card without an address, a card the AI was unsure it read correctly, a lead marked not relevant, or someone whose address is at your own website's domain. Scanning someone again does not send a second email. WhatsApp messages are never sent automatically.
 
@@ -65,7 +67,7 @@ Something has to send the email while your phone is in your pocket, so this need
 | Saved in | Who sends | Notes |
 | --- | --- | --- |
 | Sheet link | The sheet's script, from the Google account that owns the sheet | Runs every 5 minutes, even when LeadLens is closed. Google allows about 100 recipients a day from a gmail.com account and 1,500 from Google Workspace; the rest wait for the next day. A sheet set up before automatic emails needs the new script once: Settings shows the steps (paste it, run `authorize`, deploy a new version). |
-| Google sign-in | This browser, through Gmail, from the signed-in account | Asks once for permission to send email (`gmail.send`, send only). Emails go while LeadLens is open on one of your devices; any that came due while it was closed go when you next open it. Turn on the **Gmail API** in your Google project. `gmail.send` is a sensitive scope, so a public app needs Google's verification; until then Google shows an "unverified app" screen and limits it to 100 users. An Internal app in your own Google Workspace does not need it. |
+| Google sign-in | This browser, through Gmail, from the signed-in account | Asks once for permission to send email (`gmail.send`, send only). Emails go while LeadLens is open and signed in. Google access lasts about an hour, then LeadLens asks you to continue; any that came due in between go right after. Turn on the **Gmail API** in your Google project. `gmail.send` is a sensitive scope, so a public app needs Google's verification; until then Google shows an "unverified app" screen and limits it to 100 users. An Internal app in your own Google Workspace does not need it. |
 | This device | Nothing | Automatic emails are not available. |
 
 The queued email is kept in the sheet's **Auto email** column, and a sent one moves to **Emailed on**. Each email has its own ID and is sent once, even if an older copy of the lead is saved over it.

@@ -22,12 +22,13 @@ export type Template = z.infer<typeof Template>
 
 const DEFAULT_CHAT = {
   thanks: { subject: '', body: 'Hello {name}, this is {my_name} from {my_company}. Thank you for meeting with us at {event}. It was a pleasure to speak with you. Please feel free to message me here if you have any questions.' },
+  warm: { subject: '', body: 'Hello {name}, this is {my_name} from {my_company}. Thank you for meeting with us at {event}. It was a pleasure to learn more about {company}. Would it be useful if I sent you a short overview of how we could help?' },
   strong: { subject: '', body: 'Hello {name}, this is {my_name} from {my_company}. Thank you for meeting with us at {event}. I believe we could be a strong fit for {company}. Would you be available for a 20-minute call this week?' },
 }
 
 /**
  * Emails sent without a tap, after a wait in which the user can stop them.
- * `who`: everyone with an email, or only leads that get the strong-fit version. `wait`: minutes after the scan.
+ * `who`: everyone with an email, or only hot leads. `wait`: minutes after the scan.
  */
 export const AutoSend = z.object({
   on: z.boolean(),
@@ -37,27 +38,38 @@ export const AutoSend = z.object({
 export type AutoSend = z.infer<typeof AutoSend>
 export const DEFAULT_AUTO: AutoSend = { on: false, who: 'all', wait: 10 }
 
-/** Two follow-up emails and two WhatsApp messages (`chat`, no subject). Leads scoring `from` or more get `strong`, everyone else gets `thanks`. */
-export const MailSettings = z.object({
-  from: z.number().int().min(0).max(100), thanks: Template, strong: Template,
-  chat: z.object({ thanks: Template, strong: Template }).default(DEFAULT_CHAT),
-  auto: AutoSend.default(DEFAULT_AUTO), // off for profiles saved before automatic emails existed
-})
-export type MailSettings = z.infer<typeof MailSettings>
-
-export const DEFAULT_MAIL: MailSettings = {
-  from: 75,
-  chat: DEFAULT_CHAT,
-  auto: DEFAULT_AUTO,
+const MAILS = {
   thanks: {
     subject: 'Thank you for meeting with {my_company}',
     body: 'Dear {name},\n\nThank you for taking the time to meet with us at {event}. It was a pleasure to speak with you and learn more about {company}.\n\nIf you have any questions or would like further information, please feel free to reply to this email.\n\nKind regards,\n{my_name}\n{my_company}',
+  },
+  warm: {
+    subject: 'Following up from {my_company}',
+    body: 'Dear {name},\n\nThank you for meeting with us at {event}. It was a pleasure to learn more about {company}.\n\nI would be glad to share how {my_company} could help. Would you like me to send a short overview, or would a quick call suit you better?\n\nKind regards,\n{my_name}\n{my_company}',
   },
   strong: {
     subject: 'Next steps for {company} and {my_company}',
     body: 'Dear {name},\n\nThank you for meeting with us at {event}. From our conversation, I believe {my_company} could be a strong fit for {company}.\n\nWould you be available for a 20-minute call this week? I would be glad to show you how we can help and answer your questions.\n\nKind regards,\n{my_name}\n{my_company}',
   },
 }
+
+/** Profiles saved before warm leads had their own message: keep what those leads got if the user had written it. */
+function addWarm(v: unknown, defaults: Record<'thanks' | 'warm', Template>) {
+  const m = v as Partial<Record<'thanks' | 'warm', Template>> | null
+  if (!m || typeof m !== 'object' || m.warm || !m.thanks) return v
+  return { ...m, warm: m.thanks.body === defaults.thanks.body ? defaults.warm : m.thanks }
+}
+
+/** One email and one WhatsApp message (`chat`, no subject) per kind of lead: `strong` for hot, `warm` for warm, `thanks` for everyone else. */
+export const MailSettings = z.preprocess((v) => addWarm(v, MAILS), z.object({
+  from: z.number().int().min(0).max(100).default(75), // no longer used; kept so an older LeadLens can still read a shared sheet's settings
+  thanks: Template, warm: Template, strong: Template,
+  chat: z.preprocess((v) => addWarm(v, DEFAULT_CHAT), z.object({ thanks: Template, warm: Template, strong: Template })).default(DEFAULT_CHAT),
+  auto: AutoSend.default(DEFAULT_AUTO), // off for profiles saved before automatic emails existed
+}))
+export type MailSettings = z.infer<typeof MailSettings>
+
+export const DEFAULT_MAIL: MailSettings = { from: 75, chat: DEFAULT_CHAT, auto: DEFAULT_AUTO, ...MAILS }
 
 export const Profile = z
   .object({

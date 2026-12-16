@@ -7,9 +7,11 @@ const facts = { known: true, website: 'https://saltline.example/', offer: 'Freig
 const saltline = { company: 'Saltline', website: '', offer: '' }
 
 it('reads the answer, and says when the AI does not know the company', () => {
-  expect(factsFrom('Here it is: ' + JSON.stringify(facts))).toEqual({ website: 'saltline.example', offer: 'Freight software.', idealCustomer: 'Shippers.', primary: 'UAE, India', secondary: '' })
+  expect(factsFrom('Here it is: ' + JSON.stringify(facts))).toEqual({ website: 'saltline.example', offer: 'Freight software.', idealCustomer: 'Shippers.', primary: 'UAE, India', secondary: '', sure: true })
   expect(factsFrom(JSON.stringify({ ...facts, website: 'javascript:alert(1)' }))?.website).toBe('')
   expect(factsFrom('{"known":false}')).toBeNull()
+  // A guess is marked, and never brings a website or countries with it.
+  expect(factsFrom(JSON.stringify({ ...facts, known: false }))).toEqual({ website: '', offer: 'Freight software.', idealCustomer: 'Shippers.', primary: '', secondary: '', sure: false })
   expect(() => factsFrom('sorry')).toThrow()
   expect(() => factsFrom('{"known":true}')).toThrow()
 })

@@ -39,9 +39,10 @@ export function CompanyForm({ d, set, ai }: { d: CompanyDraft; set: (d: CompanyD
     setBusy(true); setNote(null)
     try {
       const r = await lookUp(ai, d)
-      if (!r) return setNote({ tone: 'info', text: `Your AI could not tell which company ${name} is. Add your website or a few words about what you sell, then try again.` })
+      if (!r) return setNote({ tone: 'info', text: `Your AI does not know ${name}, and the name does not say what it does. Add your website or a few words under What you sell, then try again.` })
       set({ ...d, website: d.website.trim() || r.website, offer: r.offer, idealCustomer: r.idealCustomer, primary: d.primary.trim() || r.primary, secondary: d.secondary.trim() || r.secondary })
-      setNote({ tone: 'ok', text: 'Filled in. Check it, because the AI can get details wrong.' })
+      setNote(!r.sure ? { tone: 'info', text: `Your AI does not know ${name}, so this is a guess from ${d.website.trim() || d.offer.trim() ? 'what you typed' : 'the name'}. Correct it before you save, because leads are scored against it.` }
+        : { tone: 'ok', text: 'Filled in. Check it, because the AI can get details wrong.' })
     } catch (e) { setNote({ tone: 'error', text: aiErrorText(e) }) } finally { setBusy(false) }
   }
 

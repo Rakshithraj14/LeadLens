@@ -46,7 +46,7 @@ A sheet's normal address cannot be used, because Google does not let an app writ
 3. Create an **OAuth client ID** of type **Web application**. Add `http://localhost:5173` and your deployed address as authorized JavaScript origins.
 4. Enter the client ID in Settings, or copy `web/.env.example` to `web/.env.local` and set `VITE_GOOGLE_CLIENT_ID` there for everyone who uses your copy. It is not a secret.
 
-LeadLens asks for the `drive.file` scope, so it can only see files it creates. It asks for `gmail.send` too, only when you allow automatic emails. Google access lasts about an hour and is kept in the browser, so a refresh does not sign you out. After that, one tap on **Continue with Google** renews it. **Settings > General > Sign out** closes the sheet on this device. Your leads stay in the sheet and your AI key stays in the browser.
+LeadLens asks for the `drive.file` scope, so it can only see files it creates. It asks for `gmail.send` too, only when you allow automatic emails. Google access lasts about an hour and is kept in the browser, so a refresh does not sign you out. After that, one tap on **Continue with Google** renews it. **Settings > Account > Sign out** closes the sheet on this device. Your leads stay in the sheet and your AI key stays in the browser.
 
 ## Scanning without a connection
 
@@ -63,6 +63,10 @@ QR codes are read on your device. Contact codes (vCard and MECARD) and LinkedIn,
 LeadLens asks which event you are at when you open **Scan** and none is running today: type its name and its first and last day, or skip. During those days new scans are saved under it without asking again. After the last day it asks for the next one, or you can extend the last. Tap **Change** on the Scan screen to switch, and manage the list in **Settings > Events**. The list is saved with your settings, so people sharing a sheet share it.
 
 Each lead remembers its event, follow-ups name it, and **Filters** on the Leads page can narrow the list to it, or by date, name, company, email, job title, place, who scanned it, or whether they were contacted. In a Google Sheet every lead stays in the main tab, and each event also gets its own tab once it has a lead. An event tab is a formula that follows the main tab, so change leads in the app or in the main tab. Someone met at two events is one lead and shows in both tabs. A **Sheet link** set up before events needs the new script once for the tabs: **Settings > Events** shows the steps.
+
+## Your visiting card
+
+**Settings > Account** has your own card, in your logo's colour. Fill in your name, job title, company, mobile number and email, and add a website, LinkedIn, city and logo if you like. Anyone who points a phone camera at its QR code can save you as a contact. The details are in the code itself, so it works without internet or LeadLens. The card is kept on this device.
 
 ## Follow-up messages
 

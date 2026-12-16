@@ -5,6 +5,7 @@
 @font-face { font-family: "Satoshi"; src: url("/fonts/satoshi-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "Cabinet Grotesk"; src: url("/fonts/cabinet-grotesk-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "Cabinet Grotesk"; src: url("/fonts/cabinet-grotesk-800.woff2") format("woff2"); font-weight: 800; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono-700.woff2") format("woff2"); font-weight: 700; font-display: swap; } /* the visiting card */
 
 /* Colours come from the logo: near-black, electric blue, and green for a hot lead.
    Each token is light-dark(light, dark), so `color-scheme` alone switches the theme. */
@@ -34,6 +35,7 @@
 @theme inline {
   --font-sans: "Satoshi", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Cabinet Grotesk", "Satoshi", ui-sans-serif, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-sunken: var(--sunken);

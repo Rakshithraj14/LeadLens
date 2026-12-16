@@ -1,12 +1,13 @@
 import { ArrowLeftIcon, BuildingsIcon, CalendarDotsIcon, CaretRightIcon, ChatTextIcon, DesktopIcon, DownloadSimpleIcon, GaugeIcon, KeyIcon, MoonIcon, SignOutIcon, SunIcon, TableIcon, UserCircleIcon, type Icon } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
-import { applyTheme, isActive, savedName, savedTheme, useApp, type Section, type Theme } from '../app/ctx'
+import { applyTheme, isActive, savedTheme, useApp, type Section, type Theme } from '../app/ctx'
 import { aiReady, presetOf } from '../core/ai'
 import { mailError } from '../core/mail'
 import { isDescribed } from '../core/profile'
 import { GoogleStore, toCsv } from '../core/store'
-import { Button, Field, Notice, Panel, PanelBody, Row, Segmented } from '../ui/kit'
+import { Button, Notice, Panel, PanelBody, Row, Segmented } from '../ui/kit'
 import { AiForm, CompanyForm, CriteriaEditor, NO_COMPANY, buildProfile, companyDraft } from './forms'
+import { MyCard } from './Card'
 import { EventList } from './Events'
 import { Messages } from './Messages'
 import { StorageForm } from './StorageForm'
@@ -24,7 +25,7 @@ const GROUPS: Item[][] = [
     { id: 'ai', label: 'AI provider', Icon: KeyIcon, title: 'Your AI provider', body: 'It reads your cards and scores the leads. Changes are saved as you type, on this device only.' },
     { id: 'storage', label: 'Storage', Icon: TableIcon, title: 'Where leads are saved', body: 'On this device or in your own Google Sheet.' },
   ],
-  [{ id: 'account', label: 'Account', Icon: UserCircleIcon, title: 'Account', body: 'Your name and how the app looks.' }],
+  [{ id: 'account', label: 'Account', Icon: UserCircleIcon, title: 'Account', body: 'Your visiting card and how the app looks.' }],
 ]
 const ITEMS = GROUPS.flat()
 
@@ -74,17 +75,14 @@ function Storage({ google }: { google: boolean }) {
 }
 
 function Account() {
-  const { choice, profile, user, rename, signOut, openSettings } = useApp()
+  const { choice, profile, user, signOut, openSettings } = useApp()
   const [theme, setTheme] = useState<Theme>(savedTheme)
-  const [name, setName] = useState(savedName)
   const [sure, setSure] = useState(false)
   const [stay, setStay] = useState('') // why signing out has to wait
 
   return (
     <Panel>
-      {choice.kind === 'google'
-        ? <Row title={user.name} hint={`Signed in as ${user.email}`}>{user.picture && <img src={user.picture} alt="" referrerPolicy="no-referrer" className="size-12 rounded-full" />}</Row>
-        : <PanelBody><Field label="Your name" autoComplete="name" hint="Shown as “Scanned by” on each lead, and used to sign your messages." value={name} onChange={(e) => { setName(e.target.value); rename(e.target.value) }} /></PanelBody>}
+      {choice.kind === 'google' && <Row title={user.name} hint={`Signed in as ${user.email}`}>{user.picture && <img src={user.picture} alt="" referrerPolicy="no-referrer" className="size-12 rounded-full" />}</Row>}
       <Row title="Theme">
         <div className="sm:w-80"><Segmented label="Theme" value={theme} onChange={(t) => { setTheme(t); applyTheme(t) }} options={[
           { value: 'dark', label: 'Dark', icon: <MoonIcon size={18} /> },
@@ -185,7 +183,7 @@ export function SettingsView() {
           {at === 'events' && <EventList />}
           {at === 'ai' && <AiForm ai={ai} set={setAi} />}
           {at === 'storage' && <Storage google={toGoogle} />}
-          {at === 'account' && <Account />}
+          {at === 'account' && <div className="grid grid-cols-1 gap-8"><MyCard /><Account /></div>}
         </section>
 
       {(dirty || msg) && (

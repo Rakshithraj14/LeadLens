@@ -111,6 +111,9 @@ export type Theme = 'system' | 'light' | 'dark'
 export function applyTheme(t: Theme) {
   if (t === 'system') delete document.documentElement.dataset.theme
   else document.documentElement.dataset.theme = t
+  // The phone's status bar takes the page colour too: --bg in index.css.
+  const light = t === 'light' || (t === 'system' && matchMedia('(prefers-color-scheme: light)').matches)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f3f6fc' : '#05080f')
   try { localStorage.setItem('leadlens.theme', t) } catch { /* ignore */ }
 }
 export function savedTheme(): Theme {

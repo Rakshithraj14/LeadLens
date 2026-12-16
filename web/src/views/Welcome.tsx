@@ -18,7 +18,7 @@ export function Welcome({ onStart, onConnect, onDemo, busy, error, clearError }:
     <div className="on-dark relative min-h-dvh overflow-hidden bg-viewfinder text-ink">
       <header className="relative z-10 mx-auto flex h-20 max-w-7xl items-center justify-between px-5 sm:px-8">
         <Logo />
-        {!joining && <Button variant="quiet" onClick={() => open(false)}>Connect a sheet</Button>}
+        {!joining && <Button variant="quiet" className="-mr-5" onClick={() => open(false)}>Connect a sheet</Button>}
       </header>
       {joining ? (
         <main className="mx-auto max-w-2xl px-5 pb-20 pt-6 sm:px-8">

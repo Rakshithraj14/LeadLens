@@ -151,7 +151,7 @@ function Best() {
     <section aria-label="Follow up first">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="font-display text-lg font-extrabold">Follow up first</h2>
-        <button onClick={() => setTab('leads')} className="min-h-11 rounded-xl px-2 text-sm font-bold text-ink-2 hover:text-ink">All leads</button>
+        <button onClick={() => setTab('leads')} className="-mr-2 min-h-11 rounded-xl px-2 text-sm font-bold text-ink-2 hover:text-ink">All leads</button>
       </div>
       <ul className="grid grid-cols-1 gap-2">
         {best.map((l) => (

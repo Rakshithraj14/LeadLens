@@ -50,7 +50,7 @@ export function Onboarding({ initial, ai, setAi, onDone, onLeave, userName }: {
         <Logo />
         <div className="flex min-w-0 items-center gap-2">
           <span className="hidden truncate text-sm text-ink-3 sm:block">{userName}</span>
-          <Button variant="quiet" onClick={() => finish(true)} disabled={saving}>Skip setup</Button>
+          <Button variant="quiet" className="-mr-4 sm:-mr-5" onClick={() => finish(true)} disabled={saving}>Skip setup</Button>
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-4 pb-32 sm:px-8">
@@ -74,9 +74,9 @@ export function Onboarding({ initial, ai, setAi, onDone, onLeave, userName }: {
         </AnimatePresence>
         {error && <div className="mt-6"><Notice tone="error">{error}</Notice></div>}
       </main>
-      <footer className="fixed inset-x-0 bottom-0 border-t border-line bg-bg/90 backdrop-blur">
+      <footer className="fixed inset-x-0 bottom-0 border-t border-line bg-bg">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
-          <Button variant="quiet" onClick={back} disabled={saving} icon={<ArrowLeftIcon size={18} />}>Back</Button>
+          <Button variant="quiet" className="-ml-4 sm:-ml-5" onClick={back} disabled={saving} icon={<ArrowLeftIcon size={18} />}>Back</Button>
           <Button onClick={() => (step < 2 ? (setError(''), setStep(step + 1)) : void finish())} busy={saving}>
             {step === 2 ? 'Start scanning' : full ? 'Continue' : 'Skip for now'}
             {step < 2 && <ArrowRightIcon size={18} />}

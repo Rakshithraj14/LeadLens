@@ -72,7 +72,7 @@ export function LeadsView() {
           <h1 className="font-display text-3xl font-extrabold tracking-[-0.02em]">Leads</h1>
           <p className="text-ink-2" role="status">{narrowed ? `Showing ${shown.length} of ${all.length}.` : counts.Hot ? `${counts.Hot} hot ${counts.Hot === 1 ? 'lead' : 'leads'} to follow up first.` : `${leads.length} saved.`}</p>
         </div>
-        <button onClick={() => setSort(sort === 'fit' ? 'new' : 'fit')} className="flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-ink-2 hover:bg-sunken hover:text-ink">
+        <button onClick={() => setSort(sort === 'fit' ? 'new' : 'fit')} className="-mr-3 flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-ink-2 hover:bg-sunken hover:text-ink">
           <SortDescendingIcon size={18} /> {sort === 'fit' ? 'Best fit first' : 'Newest first'}
         </button>
       </div>
@@ -139,7 +139,11 @@ export function LeadsView() {
                   <FitRing fit={l.fit} temp={l.temp} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-bold">{l.name || l.company || 'Unread photo'}</span>
-                    <span className="block truncate text-sm text-ink-2">{[l.job_title, l.company].filter(Boolean).join(' at ') || <span className="sm:hidden">{l.why}</span>}</span>
+                    <span className="block truncate text-sm text-ink-2">
+                      {/* A phone has room for the company or a long job title, not both. */}
+                      <span className="sm:hidden">{(l.name && l.company) || l.job_title || l.why}</span>
+                      <span className="max-sm:hidden">{[l.job_title, l.company].filter(Boolean).join(' at ')}</span>
+                    </span>
                     <span className="hidden truncate text-sm text-ink-3 sm:block">{l.why}</span>
                   </span>
                   <span className="shrink-0 text-right text-sm">

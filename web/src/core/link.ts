@@ -56,7 +56,7 @@ export class LinkStore extends RowStore {
     } catch {
       throw new TryLater(navigator.onLine === false
         ? 'You are offline. Try again when you have a connection.'
-        : 'Your sheet did not answer. Check that the script is deployed as a Web app with access set to Anyone.')
+        : 'Your sheet did not answer. Check that the script is deployed as a Web app and that “Who has access” is plain “Anyone”, not “Anyone with a Google account”.')
     }
     if (r.ok) return r.data
     if (r.error === 'WRONG_KEY') throw new Error('The key does not match. Copy the script again, paste it over the old one, and deploy a new version.')

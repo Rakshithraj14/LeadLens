@@ -116,9 +116,9 @@ export function StorageForm({ current, start, onConnect, team, locked }: { curre
   }
 
   const options: { value: Kind; label: string; icon: React.ReactNode }[] = [
-    { value: 'device', label: 'This device', icon: <DeviceMobileIcon size={18} /> },
-    { value: 'link', label: 'Sheet link', icon: <TableIcon size={18} /> },
-    { value: 'google', label: 'Google', icon: <GoogleLogoIcon size={18} /> },
+    { value: 'device', label: 'This device', icon: <DeviceMobileIcon size={18} className="max-sm:hidden" /> },
+    { value: 'link', label: 'Sheet link', icon: <TableIcon size={18} className="max-sm:hidden" /> },
+    { value: 'google', label: 'Google', icon: <GoogleLogoIcon size={18} className="max-sm:hidden" /> },
   ]
   const off = busy || !!locked
 
@@ -150,7 +150,7 @@ export function StorageForm({ current, start, onConnect, team, locked }: { curre
             <ol className="prose-text grid list-decimal gap-4 border-t border-line py-4 pl-9 pr-4 text-ink-2 marker:font-bold marker:text-ink">
               <li>Open <Out href="https://sheets.new">a new sheet</Out> or one you already use. Choose <b className="text-ink">Extensions</b>, then <b className="text-ink">Apps Script</b>.</li>
               <li><span className="mb-3 block">Delete what is there and paste this script. Save it.</span><Copy text={connectorScript(key)} label="Copy the script" /></li>
-              <li>Choose <b className="text-ink">Deploy</b>, <b className="text-ink">New deployment</b>, type <b className="text-ink">Web app</b>. Set "Execute as" to <b className="text-ink">Me</b> and "Who has access" to <b className="text-ink">Anyone</b>. Allow access when Google asks.</li>
+              <li>Choose <b className="text-ink">Deploy</b>, <b className="text-ink">New deployment</b>, type <b className="text-ink">Web app</b>. Set “Execute as” to <b className="text-ink">Me</b> and “Who has access” to plain <b className="text-ink">Anyone</b>, not “Anyone with a Google account”. Allow access when Google asks.</li>
               <li>Copy the Web app link and paste it below.</li>
             </ol>
           </details>}

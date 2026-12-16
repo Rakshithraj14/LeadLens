@@ -51,6 +51,8 @@ export interface App {
   choice: StorageChoice
   /** Switch where leads are saved. Resolves with a sentence to show the user. */
   connect(c: StorageChoice): Promise<string>
+  /** Close the sheet on this device and go to the welcome screen. Refuses while a scan is not saved yet. */
+  signOut(): Promise<void>
   /** What sends automatic emails here, and whether it is ready. */
   sender: Sender
   /** Google sign-in only: ask Google for permission to send email. Needs a click. */

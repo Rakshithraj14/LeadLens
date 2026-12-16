@@ -16,6 +16,16 @@ npm run dev
 
 Open `http://localhost:5173`. No configuration is needed. Add `/?demo` to try it with sample data and no AI key.
 
+## Set up
+
+Every step can be skipped, one at a time or all at once with **Skip setup**, and finished later in Settings.
+
+1. **Connect your AI** with a key from any provider.
+2. **Your company.** Type its name and press **Fill in the rest with AI**. Claude, Gemini and OpenRouter search the web for it, if your account allows search (the provider may charge for that). Other providers use what the model already knows, so for a smaller company add its website or a few words about what you sell. Check the result before you continue.
+3. **What makes a good lead.** The AI suggests criteria for your business, or keep the defaults.
+
+Until you say what you sell and who you want to meet, leads are saved without a score.
+
 ## Where leads are saved
 
 Choose in **Settings > General**. Leads already on the device are copied when you connect a sheet.
@@ -36,7 +46,7 @@ A sheet's normal address cannot be used, because Google does not let an app writ
 3. Create an **OAuth client ID** of type **Web application**. Add `http://localhost:5173` and your deployed address as authorized JavaScript origins.
 4. Enter the client ID in Settings, or copy `web/.env.example` to `web/.env.local` and set `VITE_GOOGLE_CLIENT_ID` there for everyone who uses your copy. It is not a secret.
 
-LeadLens asks for the `drive.file` scope, so it can only see files it creates. It asks for `gmail.send` too, only when you allow automatic emails. Google access lasts about an hour and is kept in the browser, so a refresh does not sign you out. After that, one tap on **Continue with Google** renews it.
+LeadLens asks for the `drive.file` scope, so it can only see files it creates. It asks for `gmail.send` too, only when you allow automatic emails. Google access lasts about an hour and is kept in the browser, so a refresh does not sign you out. After that, one tap on **Continue with Google** renews it. **Settings > General > Sign out** closes the sheet on this device. Your leads stay in the sheet and your AI key stays in the browser.
 
 ## Scanning without a connection
 

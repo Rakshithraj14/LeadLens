@@ -10,8 +10,9 @@ import * as google from './core/google'
 import type { Lead } from './core/lead'
 import { personalise, rescore as rescoreLead } from './core/pipeline'
 import type { Profile } from './core/profile'
+import * as queue from './core/queue'
 import { createScans, type Env } from './core/scans'
-import { copyLeads, loadChoice, makeStore, rememberChoice, type StorageChoice } from './core/storage'
+import { copyLeads, forgetChoice, loadChoice, makeStore, rememberChoice, type StorageChoice } from './core/storage'
 import type { LeadStore, Sender } from './core/store'
 import { Intro } from './ui/Intro'
 import { Logo, Mark } from './ui/Logo'
@@ -96,6 +97,16 @@ export default function App() {
     return note
   }, [demo, openStore, enter, store, profile, choice])
 
+  const signOut = useCallback(async () => {
+    // Waiting scans would otherwise be saved to whichever sheet is opened next.
+    const left = (await queue.all().catch(() => [])).length
+    if (left) throw new Error(`${left === 1 ? 'A scan is' : `${left} scans are`} not saved yet. Wait for ${left === 1 ? 'it' : 'them'} to finish, or discard ${left === 1 ? 'it' : 'them'} in Scan, then sign out.`)
+    if (choice.kind === 'google' || loadChoice()?.kind === 'google') google.signOut()
+    forgetChoice()
+    setStore(null); setProfile(null); setUser(nobody()); setChoice({ kind: 'device' }); setError(''); setExpired(false); setPhase('welcome')
+    scrollTo(0, 0)
+  }, [choice])
+
   const startDemo = useCallback(() => {
     const s = new DemoStore()
     setStore(s); setDemo(true); setUser({ name: 'You', email: '', picture: '' }); setChoice({ kind: 'device' }); setProfile(s.profile); setPhase('ready')
@@ -125,20 +136,21 @@ export default function App() {
       {phase === 'welcome' && (
         <Welcome onStart={() => start({ kind: 'device' })} onConnect={start} onDemo={startDemo} busy={busy} error={error} clearError={() => setError('')} />
       )}
-      {phase === 'stuck' && <Stuck error={error} expired={expired} busy={busy} retry={() => start(loadChoice() ?? { kind: 'device' })} useDevice={() => start({ kind: 'device' })} />}
+      {phase === 'stuck' && <Stuck error={error} expired={expired} busy={busy} retry={() => start(loadChoice() ?? { kind: 'device' })} useDevice={() => start({ kind: 'device' })}
+        signOut={() => signOut().catch((e: Error) => { setExpired(false); setError(e.message) })} />}
       {phase === 'onboarding' && store && (
-        <Onboarding initial={profile} ai={ai} setAi={setAi} userName={user.email}
+        <Onboarding initial={profile} ai={ai} setAi={setAi} userName={user.email} onLeave={signOut}
           onDone={async (p) => { await store.saveProfile(p); setProfile(p); setPhase('ready') }} />
       )}
       {phase === 'ready' && store && profile && (
-        <Ready store={store} profile={profile} setProfile={setProfile} ai={ai} setAi={setAi} user={user} rename={rename} demo={demo} leaveDemo={leaveDemo} choice={choice} connect={connect} />
+        <Ready store={store} profile={profile} setProfile={setProfile} ai={ai} setAi={setAi} user={user} rename={rename} demo={demo} leaveDemo={leaveDemo} choice={choice} connect={connect} signOut={signOut} />
       )}
     </MotionConfig>
   )
 }
 
 /** The saved sheet did not open. Never fall back silently: new leads would land somewhere unexpected. */
-function Stuck({ error, expired, busy, retry, useDevice }: { error: string; expired: boolean; busy: boolean; retry: () => void; useDevice: () => void }) {
+function Stuck({ error, expired, busy, retry, useDevice, signOut }: { error: string; expired: boolean; busy: boolean; retry: () => void; useDevice: () => void; signOut: () => void }) {
   return (
     <main className="mx-auto grid min-h-dvh max-w-md content-center gap-6 px-6">
       <Logo />
@@ -147,14 +159,15 @@ function Stuck({ error, expired, busy, retry, useDevice }: { error: string; expi
       <div className="flex flex-wrap gap-3">
         <Button onClick={retry} busy={busy} icon={expired ? <GoogleLogoIcon size={20} weight="bold" /> : undefined}>{expired ? 'Continue with Google' : 'Try again'}</Button>
         <Button variant="ghost" onClick={useDevice} disabled={busy}>Save on this device</Button>
+        <Button variant="quiet" onClick={signOut} disabled={busy}>Sign out</Button>
       </div>
     </main>
   )
 }
 
-function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leaveDemo, choice, connect }: {
+function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leaveDemo, choice, connect, signOut }: {
   store: LeadStore; profile: Profile; setProfile: (p: Profile) => void; ai: AiSettings; setAi: (a: AiSettings) => void
-  user: User; rename: (n: string) => void; demo: boolean; leaveDemo: () => void; choice: StorageChoice; connect: (c: StorageChoice) => Promise<string>
+  user: User; rename: (n: string) => void; demo: boolean; leaveDemo: () => void; choice: StorageChoice; connect: (c: StorageChoice) => Promise<string>; signOut: () => Promise<void>
 }) {
   const [leads, setLeads] = useState<Lead[]>([])
   const [loading, setLoading] = useState(true)
@@ -235,6 +248,10 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
       scans.pause() // nothing may be saved to the old place while its leads are copied
       try { return await connect(c) } finally { setTimeout(() => scans.start().then(() => scans.resume())) }
     },
+    signOut: async () => {
+      if (atRisk) throw new Error('A scan is not saved yet. Wait for it to finish, or discard it in Scan, then sign out.')
+      await signOut()
+    },
     saveProfile: async (p) => { await store.saveProfile(p); setProfile(p) },
     scan: scans.scan, retry: scans.retry, typeIn: scans.typeIn, dismiss: (id) => void scans.dismiss(id),
     sender,
@@ -255,7 +272,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
     rescore: (l) => (demo ? Promise.reject(new Error('Re-scoring is not available in the demo. Leave the demo and add your AI key to use it.')) : rescoreLead(profile, ai, l)),
     me: signature(user),
     personalise: (l, draft, channel) => (demo ? Promise.reject(new Error('The AI is not available in the demo. Leave the demo and add your AI key to use it.')) : personalise(profile, ai, l, draft, signature(user), channel)),
-  }), [demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, tab, leaveDemo, rename, choice, connect, setProfile, scans, sender])
+  }), [demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, tab, leaveDemo, rename, choice, connect, signOut, atRisk, setProfile, scans, sender])
 
   const active = jobs.filter((j) => j.status !== 'done' && j.status !== 'failed').length
   const nav: { id: Tab; label: string; Icon: Icon }[] = [

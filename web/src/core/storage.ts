@@ -19,6 +19,10 @@ export function rememberChoice(c: StorageChoice) {
   try { localStorage.setItem(KEY, JSON.stringify(c)) } catch { /* private mode */ }
 }
 
+export function forgetChoice() {
+  try { localStorage.removeItem(KEY) } catch { /* private mode */ }
+}
+
 export function makeStore(c: StorageChoice): LeadStore {
   return c.kind === 'device' ? new DeviceStore() : c.kind === 'link' ? new LinkStore(c.link) : new GoogleStore()
 }

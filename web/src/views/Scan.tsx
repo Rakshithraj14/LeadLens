@@ -3,7 +3,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import { isActive, useApp, type Job, type JobStatus } from '../app/ctx'
 import { readAuto, whenText } from '../core/automail'
-import { presetOf } from '../core/ai'
+import { aiReady, presetOf } from '../core/ai'
+import { isDescribed } from '../core/profile'
 import type { Lead } from '../core/lead'
 import { Button, Corners, FitRing, Notice, TempBadge } from '../ui/kit'
 
@@ -177,9 +178,12 @@ export function ScanView() {
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div>
         <h1 className="font-display text-3xl font-extrabold tracking-[-0.02em]">Scan a lead</h1>
-        <p className="mb-5 text-ink-2">{profile.event ? `At ${profile.event}. ` : ''}Scored for {profile.company}.</p>
+        <p className="mb-5 text-ink-2">{profile.event ? `At ${profile.event}. ` : ''}{isDescribed(profile) && profile.company && `Scored for ${profile.company}.`}</p>
         {!ai.apiKey && !demo && presetOf(ai.preset).needsKey && (
           <div className="mb-5"><Notice action={<button className="font-bold underline underline-offset-4" onClick={() => setTab('settings')}>Open Settings</button>}>Add your AI key so LeadLens can read cards.</Notice></div>
+        )}
+        {aiReady(ai) && !isDescribed(profile) && (
+          <div className="mb-5"><Notice action={<button className="font-bold underline underline-offset-4" onClick={() => setTab('settings')}>Open Settings</button>}>Say what your company sells so LeadLens can score your leads.</Notice></div>
         )}
         {!online && !demo && <div className="mb-5"><Notice>You are offline. Keep scanning: photos are stored on this device and sent when you are back online.</Notice></div>}
         <Viewport job={jobs.find((j) => !j.resumed)} onFile={scan} />

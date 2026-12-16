@@ -1,6 +1,7 @@
 import { ArrowSquareOutIcon, CheckIcon, PlusIcon, SparkleIcon, TrashIcon, WarningIcon } from '@phosphor-icons/react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { AiSettings, PRESETS, aiErrorText, callAI, checkAI, listModels, presetOf } from '../core/ai'
+import { lookUp } from '../core/company'
 import { parseJSON } from '../core/lead'
 import { mailError } from '../core/mail'
 import { Criterion, DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, DEFAULT_MAIL, NOT_RELEVANT, Profile, type MailSettings, type Region } from '../core/profile'
@@ -26,33 +27,44 @@ export function regionsFrom(d: CompanyDraft, criteria: Criterion[]): Region[] {
   return out
 }
 
-export function companyErrors(d: CompanyDraft) {
-  return {
-    company: d.company.trim() ? '' : 'Enter your company name.',
-    offer: d.offer.trim().length >= 10 ? '' : 'Describe what you sell in a sentence or two.',
-    idealCustomer: d.idealCustomer.trim().length >= 5 ? '' : 'Describe who you want to meet.',
-  }
-}
-
-export function CompanyForm({ d, set, showErrors }: { d: CompanyDraft; set: (d: CompanyDraft) => void; showErrors: boolean }) {
-  const e = showErrors ? companyErrors(d) : { company: '', offer: '', idealCustomer: '' }
+/** `ai` is missing when no AI is connected, so there is nothing to look the company up with. */
+export function CompanyForm({ d, set, ai }: { d: CompanyDraft; set: (d: CompanyDraft) => void; ai?: AiSettings }) {
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ tone: 'info' | 'ok' | 'error'; text: string } | null>(null)
   const f = (k: keyof CompanyDraft) => ({ value: d[k], onChange: (ev: { target: { value: string } }) => set({ ...d, [k]: ev.target.value }) })
+  const name = d.company.trim()
+
+  async function fill() {
+    if (!ai || !name || busy) return
+    setBusy(true); setNote(null)
+    try {
+      const r = await lookUp(ai, d)
+      if (!r) return setNote({ tone: 'info', text: `Your AI could not tell which company ${name} is. Add your website or a few words about what you sell, then try again.` })
+      set({ ...d, website: d.website.trim() || r.website, offer: r.offer, idealCustomer: r.idealCustomer, primary: d.primary.trim() || r.primary, secondary: d.secondary.trim() || r.secondary })
+      setNote({ tone: 'ok', text: 'Filled in. Check it, because the AI can get details wrong.' })
+    } catch (e) { setNote({ tone: 'error', text: aiErrorText(e) }) } finally { setBusy(false) }
+  }
+
   return (
-    <div className="grid gap-5">
+    <fieldset disabled={busy} className="grid min-w-0 gap-5">
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Company name" autoComplete="organization" error={e.company} {...f('company')} />
-        <Field label="Website" placeholder="example.com" inputMode="url" {...f('website')} />
+        <Field label="Company name" autoComplete="organization" {...f('company')} onKeyDown={(e) => { if (e.key === 'Enter') void fill() }} />
+        <Field label="Website" hint="Optional. Helps the AI find the right company." placeholder="example.com" inputMode="url" {...f('website')} />
       </div>
-      <Field multiline label="What you sell" hint="The AI uses this to judge how much each contact needs you." error={e.offer}
+      {ai
+        ? <div><Button variant="ghost" icon={<SparkleIcon weight="fill" size={18} />} busy={busy} disabled={!name} onClick={fill}>{busy ? 'Looking up your company' : 'Fill in the rest with AI'}</Button></div>
+        : <p className="text-sm text-ink-3">Connect your AI and it can fill in the rest from your company name.</p>}
+      {note && <Notice tone={note.tone}>{note.text}</Notice>}
+      <Field multiline label="What you sell" hint="The AI uses this to judge how much each contact needs you."
         placeholder="Managed GPU compute for AI training and inference, cheaper than the big clouds." {...f('offer')} />
-      <Field multiline label="Who you want to meet" error={e.idealCustomer}
+      <Field multiline label="Who you want to meet"
         placeholder="AI startups, telecom and fintech teams, research labs that run large models." {...f('idealCustomer')} />
       <Field label="Where you are meeting people" hint="Optional. Helps with local phone numbers." placeholder="GITEX 2026, Dubai" {...f('event')} />
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Main target regions" hint="Countries, cities or phone codes." placeholder="UAE, Dubai, +971" {...f('primary')} />
         <Field label="Secondary regions" hint="Optional. Scored a little lower." placeholder="Saudi Arabia, India, +966, +91" {...f('secondary')} />
       </div>
-    </div>
+    </fieldset>
   )
 }
 
@@ -62,7 +74,7 @@ const NO_EYES = 'This model cannot see photos, so LeadLens reads the text on you
 
 type Check = { state: 'idle' | 'busy' | 'ok' | 'error'; text?: string; vision?: boolean }
 
-export function AiForm({ ai, set, onChecked }: { ai: AiSettings; set: (a: AiSettings) => void; onChecked?: (ok: boolean) => void }) {
+export function AiForm({ ai, set }: { ai: AiSettings; set: (a: AiSettings) => void }) {
   const preset = presetOf(ai.preset)
   const [check, setCheck] = useState<Check>({ state: 'idle' })
   const [models, setModels] = useState<string[]>([])
@@ -76,7 +88,6 @@ export function AiForm({ ai, set, onChecked }: { ai: AiSettings; set: (a: AiSett
     set({ ...ai, ...(other && { vision: true }), ...patch })
     setCheck({ state: 'idle' })
     if (patch.preset) setModels([])
-    onChecked?.(false)
   }
 
   async function run() {
@@ -89,10 +100,8 @@ export function AiForm({ ai, set, onChecked }: { ai: AiSettings; set: (a: AiSett
       const { vision } = await checkAI(next)
       set({ ...next, vision })
       setCheck({ state: 'ok', vision, text: vision ? 'Connected. This model can read photos.' : NO_EYES })
-      onChecked?.(true)
     } catch (e) {
       setCheck({ state: 'error', text: aiErrorText(e) })
-      onChecked?.(false)
     }
   }
 
@@ -228,10 +237,12 @@ export function CriteriaEditor({ criteria, set, leadTypes, setLeadTypes, ai, dra
   )
 }
 
+/** Emails are signed with the company, so they cannot go out without one. */
+export const NO_COMPANY = 'Add your company name first. Automatic emails are signed with it.'
+
 /** Build and validate a profile; returns the first problem in plain words. */
 export function buildProfile(d: CompanyDraft, criteria: Criterion[], leadTypes: string[], mail: MailSettings = DEFAULT_MAIL): { profile?: Profile; error?: string } {
-  const e = Object.values(companyErrors(d)).find(Boolean)
-  if (e) return { error: e }
+  if (mail.auto.on && !d.company.trim()) return { error: NO_COMPANY }
   if (criteria.some((c) => !c.label.trim() || !c.guide.trim())) return { error: 'Give every criterion a name and a scoring guide.' }
   const total = criteria.reduce((s, c) => s + c.max, 0)
   if (total !== 100) return { error: `Criteria weights add up to ${total}. Make them add up to 100.` }

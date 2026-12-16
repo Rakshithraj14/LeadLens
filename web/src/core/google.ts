@@ -13,7 +13,7 @@ export const HOST_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string |
 interface TokenResponse { access_token?: string; expires_in?: number; scope?: string; error?: string }
 interface TokenClient { requestAccessToken(o?: { prompt?: string; login_hint?: string; scope?: string }): void; callback: (r: TokenResponse) => void }
 declare global {
-  interface Window { google?: { accounts: { oauth2: { initTokenClient(o: object): TokenClient; revoke(t: string, cb?: () => void): void } } } }
+  interface Window { google?: { accounts: { oauth2: { initTokenClient(o: object): TokenClient } } } }
 }
 
 /** Google access ran out and only a click can renew it: browsers block a window the user did not ask for. */
@@ -131,9 +131,9 @@ export function forget() {
   try { localStorage.removeItem(KEY) } catch { /* ignore */ }
 }
 
+/** Sign this browser out. LeadLens keeps its permission in the Google account, so other devices stay signed in. */
 export function signOut() {
-  const t = token
-  if (t) void loadScript().then(() => window.google?.accounts.oauth2.revoke(t)).catch(() => {})
+  wantSend = false // the next account decides for itself
   forget()
 }
 

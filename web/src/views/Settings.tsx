@@ -1,11 +1,13 @@
-import { BuildingsIcon, DesktopIcon, DownloadSimpleIcon, ChatTextIcon, GaugeIcon, KeyIcon, MoonIcon, SlidersHorizontalIcon, SunIcon, type Icon } from '@phosphor-icons/react'
+import { BuildingsIcon, DesktopIcon, DownloadSimpleIcon, ChatTextIcon, GaugeIcon, KeyIcon, MoonIcon, SignOutIcon, SlidersHorizontalIcon, SunIcon, type Icon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { applyTheme, invite, isActive, savedName, savedTheme, useApp, type Theme } from '../app/ctx'
+import { aiReady } from '../core/ai'
 import { mailError } from '../core/mail'
+import { isDescribed } from '../core/profile'
 import { GoogleStore, toCsv } from '../core/store'
 import { Button, Field, Notice, Segmented } from '../ui/kit'
-import { AiForm, CompanyForm, CriteriaEditor, buildProfile, companyDraft, companyErrors } from './forms'
+import { AiForm, CompanyForm, CriteriaEditor, NO_COMPANY, buildProfile, companyDraft } from './forms'
 import { Messages } from './Messages'
 import { StorageForm } from './StorageForm'
 
@@ -15,7 +17,7 @@ const SECTIONS: { id: Section; label: string; Icon: Icon; title: string; body: s
   { id: 'scoring', label: 'Scoring', Icon: GaugeIcon, title: 'What makes a good lead', body: 'Each lead gets a score out of 100 from these criteria.' },
   { id: 'key', label: 'API key', Icon: KeyIcon, title: 'Your AI provider', body: 'Use a key from any provider. Changes here are saved as you type, on this device only.' },
   { id: 'mail', label: 'Messages', Icon: ChatTextIcon, title: 'Follow-up messages', body: 'Hot, warm and cold leads each get their own message.' },
-  { id: 'general', label: 'General', Icon: SlidersHorizontalIcon, title: 'General', body: 'Where leads are saved, your name, and how the app looks.' },
+  { id: 'general', label: 'General', Icon: SlidersHorizontalIcon, title: 'General', body: 'Your account, where leads are saved, and how the app looks.' },
 ]
 
 const Block = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -23,9 +25,11 @@ const Block = ({ title, children }: { title: string; children: ReactNode }) => (
 )
 
 function General({ google }: { google: boolean }) {
-  const { choice, connect, demo, leaveDemo, jobs, leads, profile, user, rename, me, store } = useApp()
+  const { choice, connect, demo, leaveDemo, jobs, leads, profile, user, rename, me, store, signOut } = useApp()
   const [theme, setTheme] = useState<Theme>(savedTheme)
   const [name, setName] = useState(savedName)
+  const [sure, setSure] = useState(false)
+  const [stay, setStay] = useState('') // why signing out has to wait
   const scanning = jobs.some(isActive)
 
   function exportCsv() {
@@ -38,6 +42,21 @@ function General({ google }: { google: boolean }) {
 
   return (
     <div className="grid grid-cols-1 gap-12">
+      <Block title="You">
+        {choice.kind === 'google'
+          ? <p className="text-ink-2 wrap-anywhere">Signed in as {user.email}.</p>
+          : <Field label="Your name" autoComplete="name" hint="Shown as “Scanned by” on each lead, and used to sign your messages." value={name} onChange={(e) => { setName(e.target.value); rename(e.target.value) }} />}
+        {choice.kind !== 'device' && (sure ? (
+          <div className="grid justify-items-start gap-3" role="group" aria-label="Sign out?">
+            <p className="text-ink-2">Your leads stay in the sheet. {choice.kind === 'link' ? 'You need the sheet link to open it here again, so copy it below first.' : profile.mail.auto.on ? 'Automatic emails stop until you sign in again.' : ''} Your AI key stays on this device.</p>
+            <div className="flex flex-wrap gap-3">
+              <Button autoFocus onClick={() => void signOut().catch((e: Error) => { setSure(false); setStay(e.message) })}>Sign out</Button>
+              <Button variant="quiet" onClick={() => setSure(false)}>Cancel</Button>
+            </div>
+          </div>
+        ) : <div><Button variant="ghost" icon={<SignOutIcon size={20} />} onClick={() => { setStay(''); setSure(true) }}>Sign out</Button></div>)}
+        {stay && <Notice tone="error">{stay}</Notice>}
+      </Block>
       <Block title="Where leads are saved">
         {demo
           ? <Notice action={<button className="font-bold underline underline-offset-4" onClick={leaveDemo}>Leave demo</button>}>The demo saves nothing. Leave it to choose where your leads go.</Notice>
@@ -48,11 +67,6 @@ function General({ google }: { google: boolean }) {
           <Button variant="ghost" icon={<DownloadSimpleIcon size={20} />} onClick={exportCsv} disabled={!leads.length}>Download CSV</Button>
           <span className="text-sm text-ink-3">{leads.length} {leads.length === 1 ? 'lead' : 'leads'}, without photos</span>
         </div>
-      </Block>
-      <Block title="You">
-        {choice.kind === 'google'
-          ? <p className="text-ink-2">Signed in as {user.email}.</p>
-          : <Field label="Your name" autoComplete="name" hint="Shown as “Scanned by” on each lead, and used to sign your messages." value={name} onChange={(e) => { setName(e.target.value); rename(e.target.value) }} />}
       </Block>
       <Block title="Theme">
         <Segmented label="Theme" value={theme} onChange={(t) => { setTheme(t); applyTheme(t) }} options={[
@@ -66,7 +80,7 @@ function General({ google }: { google: boolean }) {
 }
 
 export function SettingsView() {
-  const { profile, saveProfile, ai, setAi } = useApp()
+  const { profile, saveProfile, ai, setAi, demo } = useApp()
   const [at, setAt] = useState<Section>(invite.link ? 'general' : 'company')
   const [toGoogle, setToGoogle] = useState(false) // sent here to sign in
   const [draft, setDraft] = useState(() => companyDraft(profile))
@@ -85,7 +99,7 @@ export function SettingsView() {
     setMsg(null)
     const r = buildProfile(draft, criteria, types, startSending ? { ...mail, auto: { ...mail.auto, on: true } } : mail)
     if (!r.profile) {
-      setAt(Object.values(companyErrors(draft)).some(Boolean) ? 'company' : r.error === mailError(mail) ? 'mail' : 'scoring')
+      setAt(r.error === NO_COMPANY ? 'company' : r.error === mailError(mail) ? 'mail' : 'scoring')
       setMsg({ tone: 'error', text: r.error ?? '' })
       return false
     }
@@ -110,8 +124,9 @@ export function SettingsView() {
 
       <h2 className="mt-8 font-display text-2xl font-extrabold tracking-[-0.01em]">{section.title}</h2>
       <p className="mb-7 mt-1 text-ink-2">{section.body}</p>
-      {at === 'company' && <CompanyForm d={draft} set={setDraft} showErrors />}
-      {at === 'scoring' && <CriteriaEditor criteria={criteria} set={setCriteria} leadTypes={types} setLeadTypes={setTypes} ai={ai} draft={draft} />}
+      {at === 'company' && !isDescribed(draft) && <div className="mb-6"><Notice>Leads are saved without a score until you fill in what you sell and who you want to meet.</Notice></div>}
+      {at === 'company' && <CompanyForm d={draft} set={setDraft} ai={!demo && aiReady(ai) ? ai : undefined} />}
+      {at === 'scoring' && <CriteriaEditor criteria={criteria} set={setCriteria} leadTypes={types} setLeadTypes={setTypes} ai={isDescribed(draft) ? ai : undefined} draft={draft} />}
       {at === 'key' && <AiForm ai={ai} set={setAi} />}
       {at === 'mail' && <Messages m={mail} set={setMail} dirty={dirty} turnOn={() => save(true)} toGoogle={() => { setToGoogle(true); setAt('general'); setMsg(null); scrollTo(0, 0) }} />}
       {at === 'general' && <General google={toGoogle} />}

@@ -1,5 +1,5 @@
 import { GoogleLogoIcon, PencilSimpleIcon } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useApp } from '../app/ctx'
 import { HOST_CLIENT_ID, alsoSend, enableUrl } from '../core/google'
 import { LinkStore } from '../core/link'
@@ -10,7 +10,31 @@ import { Copy } from './StorageForm'
 
 const quiet = 'min-h-11 font-bold text-ink underline underline-offset-4'
 const SAMPLE = { name: 'Mira Haddad', company: 'Saltline Logistics' }
-const waitText = (n: number) => (n < 60 ? `${n} min` : n === 60 ? '1 hour' : `${Math.round(n / 60)} hours`)
+const DAY = 1440 // minutes; the longest wait
+
+/** Minutes after the scan, typed as minutes or whole hours. */
+function Wait({ value, set }: { value: number; set: (n: number) => void }) {
+  const [hours, setHours] = useState(value % 60 === 0)
+  const [text, setText] = useState<string | null>(null) // what is being typed, which can be empty for a moment
+  const id = useId()
+  const step = hours && value % 60 === 0 ? 60 : 1 // 90 minutes is not a whole number of hours
+  const limit = (n: number) => Math.min(DAY / step, Math.max(1, Math.round(n)))
+  const box = 'min-h-12 rounded-xl border border-line bg-surface px-4 text-ink outline-none focus:border-accent'
+  return (
+    <div className="grid justify-items-start gap-2">
+      <label htmlFor={id} className="font-bold">Send after the scan</label>
+      <div className="flex gap-2">
+        <input id={id} type="number" inputMode="numeric" min={1} max={DAY / step} className={`${box} tabular w-24`} value={text ?? value / step}
+          onChange={(e) => { setText(e.target.value); if (Number(e.target.value) > 0) set(limit(Number(e.target.value)) * step) }} onBlur={() => setText(null)} />
+        <select aria-label="Minutes or hours" className={`${box} pr-8`} value={step === 60 ? 'h' : 'm'}
+          onChange={(e) => { const h = e.target.value === 'h'; setHours(h); set(Math.min(DAY, (value / step) * (h ? 60 : 1))) }}>
+          <option value="m">minutes</option><option value="h">hours</option>
+        </select>
+      </div>
+      <p className="text-left text-sm text-ink-3">From 1 minute to 24 hours.</p>
+    </div>
+  )
+}
 
 /** Steps to let the sheet's own script send. Done once, on a computer. */
 function ScriptSteps({ old }: { old: boolean }) {
@@ -94,11 +118,7 @@ export function Messages({ m, set, dirty, turnOn, toGoogle }: { m: MailSettings;
           <span aria-hidden className={`flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors ${on ? 'justify-end bg-accent' : 'justify-start bg-ink-3'}`}><span className="size-6 rounded-full bg-white" /></span>
         </button>
         {on && (
-          <div className="grid gap-2">
-            <p className="text-left font-bold">Send after the scan</p>
-            <Segmented label="Send after the scan" value={String(a.wait)} onChange={(v) => upd({ wait: Number(v) })}
-              options={[...new Set([10, 15, 30, a.wait])].sort((x, y) => x - y).map((n) => ({ value: String(n), label: waitText(n) }))} />
-          </div>
+          <Wait value={a.wait} set={(wait) => upd({ wait })} />
         )}
         {on && (
           <p className="flex items-center justify-between gap-4 text-left text-ink-2">
@@ -124,7 +144,7 @@ export function Messages({ m, set, dirty, turnOn, toGoogle }: { m: MailSettings;
         {a.on && sender === 'gmail-allow' && <div><Button onClick={() => act(allow)} busy={busy} icon={google}>Allow sending email</Button></div>}
         {a.on && demo && <p className="text-left text-sm text-ink-3">The demo never sends email.</p>}
         {a.on && sender === 'gmail' && <p className="text-left text-sm text-ink-3">Sent from {user.email} while LeadLens is open. About once an hour you need to continue with Google.</p>}
-        {a.on && sender === 'script' && <p className="text-left text-sm text-ink-3">Sent by your Google Sheet, even when LeadLens is closed.</p>}
+        {a.on && sender === 'script' && <p className="text-left text-sm text-ink-3">Sent by your Google Sheet, even when LeadLens is closed. It checks every 5 minutes, so an email can go up to 5 minutes later.</p>}
         {note && <Notice tone="error">{note}</Notice>}
       </section>
 

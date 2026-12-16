@@ -1,7 +1,7 @@
 import jsQR from 'jsqr'
 import { encode } from 'uqr'
 import { expect, it } from 'vitest'
-import { DARK, contrast, paint, readLogo, rgb, websiteUrl } from './card'
+import { DARK, contrast, isColourful, paint, pickIcons, readLogo, rgb, websiteUrl } from './card'
 
 it('opens the company website from the code, in any brand colour', () => {
   for (const color of ['#ff7a1a', '#0b1f4d', '#777777', '#ffe600', '#c2185b']) {
@@ -31,4 +31,11 @@ it('finds the brand colour in a logo, and a plate it shows up on', () => {
   expect(readLogo(px([0, 0, 0, 0], [255, 120, 20, 255], [255, 120, 20, 255], [0, 0, 0, 0]), 2)).toEqual({ color: '#ff7814', plate: DARK })
   expect(readLogo(px([0, 0, 0, 0], [10, 10, 10, 255], [10, 10, 10, 255], [0, 0, 0, 0]), 2)).toEqual({ color: null, plate: '#ffffff' })
   expect(readLogo(px([250, 250, 250, 255], [0, 80, 200, 255], [250, 250, 250, 255], [250, 250, 250, 255]), 1).plate).toBe('')
+})
+
+it('picks the sharpest icons of a page, and ignores a theme colour that is not a brand colour', () => {
+  const l = (rel: string, href: string, sizes = '', type = '') => ({ rel, href, sizes, type })
+  expect(pickIcons([l('stylesheet', 'a.css'), l('shortcut icon', 'favicon.ico', 'any'), l('icon', './icon-192.png', '192x192'), l('apple-touch-icon', '/touch.png'), l('mask-icon', 'm.svg'), l('icon', 'http://x.example/a.svg')], 'https://www.saltline.example/en/'))
+    .toEqual(['https://www.saltline.example/en/icon-192.png', 'https://www.saltline.example/touch.png'])
+  expect(['#FD5D00', '#ffffff', '#111111', 'red'].map(isColourful)).toEqual([true, false, false, false])
 })

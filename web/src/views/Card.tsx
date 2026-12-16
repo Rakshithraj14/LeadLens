@@ -1,8 +1,9 @@
-import { ImageIcon } from '@phosphor-icons/react'
-import { useMemo, useRef, useState } from 'react'
+import { GlobeIcon, ImageIcon } from '@phosphor-icons/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { encode } from 'uqr'
 import { useApp } from '../app/ctx'
-import { DARK, linkedinUrl, loadCard, paint, readLogo, site, storeCard, websiteUrl, Card as CardData } from '../core/card'
+import { DARK, linkedinUrl, loadCard, paint, site, storeCard, websiteUrl, Card as CardData } from '../core/card'
+import { fetchBrand, openLogo } from '../lib/brand'
 import { Button, Field, Notice, Panel, PanelBody } from '../ui/kit'
 
 /** Dark squares on lit ones, like a grid of chips. The lit shades are all bright enough for any camera. */
@@ -77,23 +78,6 @@ export function VisitingCard({ c }: { c: CardData }) {
   )
 }
 
-/** Shrink a logo to what the card needs, and read its colour. */
-async function openLogo(file: File) {
-  const img = new Image()
-  const src = URL.createObjectURL(file)
-  try {
-    img.src = src
-    await img.decode().catch(() => { throw new Error('That file could not be opened. Use a PNG, JPG or SVG logo.') })
-    const [w, h] = [img.naturalWidth || 400, img.naturalHeight || 400] // some SVGs have no size of their own
-    const scale = 400 / Math.max(w, h)
-    const k = document.createElement('canvas')
-    k.width = Math.max(1, Math.round(w * scale)); k.height = Math.max(1, Math.round(h * scale))
-    const g = k.getContext('2d')!
-    g.drawImage(img, 0, 0, k.width, k.height)
-    return { logo: k.toDataURL('image/png'), ...readLogo(g.getImageData(0, 0, k.width, k.height).data, k.width) }
-  } finally { URL.revokeObjectURL(src) }
-}
-
 /** The card and the details on it. Saved as the user types. */
 export function MyCard() {
   const { choice, demo, me, profile, rename, user } = useApp()
@@ -103,19 +87,44 @@ export function MyCard() {
   })
   const [error, setError] = useState('')
   const [badMail, setBadMail] = useState(false)
+  const [looking, setLooking] = useState(false)
+  const [note, setNote] = useState('')
   const file = useRef<HTMLInputElement>(null)
+  const latest = useRef(c) // a logo arrives seconds later, when the user may have typed more
 
   function set(patch: Partial<CardData>) {
-    const next = { ...c, ...patch }
+    const next = { ...latest.current, ...patch }
+    latest.current = next
     setC(next)
     setError(demo || storeCard(next) ? '' : 'This browser could not save your card. Free some space, or allow LeadLens to store data.')
     if (patch.name !== undefined && choice.kind !== 'google') rename(patch.name)
   }
   async function pickLogo(f?: File) {
     if (!f) return
+    setNote('')
     try { const { color, ...logo } = await openLogo(f); set({ ...logo, ...(color && { color }) }) }
     catch (e) { setError(e instanceof Error ? e.message : 'That file could not be opened.') }
   }
+  /** Get the logo and colour from the company website. On its own (`asked` false) it never replaces what the user chose. */
+  async function look(asked: boolean) {
+    const web = websiteUrl(latest.current.website)
+    if (!web || looking || (!asked && (demo || latest.current.logo || latest.current.lookedUp === web))) return
+    setLooking(true); setNote('')
+    try {
+      const found = await fetchBrand(web)
+      const now = latest.current
+      if (websiteUrl(now.website) !== web || (!asked && now.logo)) return
+      if (found) {
+        const { color, ...logo } = found
+        set({ ...logo, lookedUp: web, ...(color && (asked || now.color === CardData.parse({}).color) && { color }) })
+      } else {
+        if (navigator.onLine !== false) set({ lookedUp: web })
+        setNote(`No sharp logo found on ${site(web)}. Add it from a file.`)
+      }
+    } finally { setLooking(false) }
+  }
+  const lookOnce = useRef(look)
+  useEffect(() => { void lookOnce.current(false) }, [])
   const field = (k: keyof CardData) => ({ value: c[k], maxLength: 100, onChange: (e: { target: { value: string } }) => set({ [k]: e.target.value }) })
 
   return (
@@ -129,20 +138,23 @@ export function MyCard() {
           <Field label="Mobile number" type="tel" autoComplete="tel" hint="Start with your country code, like +91." {...field('phone')} />
           <Field label="Work email" type="email" autoComplete="email" error={badMail ? 'This does not look like a full email address.' : undefined}
             onBlur={(e) => setBadMail(!!e.target.value && !e.target.validity.valid)} {...field('email')} />
-          <Field label="Company website" inputMode="url" autoComplete="url" hint="Your QR code opens this." error={c.website.trim() && !websiteUrl(c.website) ? 'Enter a full address, like example.com.' : undefined} {...field('website')} />
+          <Field label="Company website" inputMode="url" autoComplete="url" hint="Your QR code opens this." error={c.website.trim() && !websiteUrl(c.website) ? 'Enter a full address, like example.com.' : undefined} onBlur={() => void look(false)} {...field('website')} />
           <Field label="LinkedIn (optional)" inputMode="url" placeholder="linkedin.com/in/you" {...field('linkedin')} />
         </PanelBody>
         <PanelBody>
+          <p className="font-bold">Logo and colour</p>
           <div className="flex flex-wrap items-center gap-3">
             <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = '' }} />
-            <Button variant="ghost" icon={<ImageIcon size={20} />} onClick={() => file.current?.click()}>{c.logo ? 'Change logo' : 'Add company logo'}</Button>
+            <Button variant="ghost" icon={<GlobeIcon size={20} />} busy={looking} disabled={!websiteUrl(c.website)} onClick={() => void look(true)}>{looking ? 'Getting logo' : 'Get from website'}</Button>
+            <Button variant="ghost" icon={<ImageIcon size={20} />} onClick={() => file.current?.click()}>Choose a file</Button>
             {c.logo && <Button variant="quiet" onClick={() => set({ logo: '', plate: '' })}>Remove</Button>}
             <label className="flex min-h-12 cursor-pointer items-center gap-3 font-bold sm:ml-auto">
               Card colour
               <input type="color" value={c.color} onChange={(e) => set({ color: e.target.value })} className="h-11 w-14 cursor-pointer rounded-lg border border-line bg-transparent p-1" />
             </label>
           </div>
-          <p className="text-sm text-ink-2">The card takes its colour from your logo. You can change it.</p>
+          <p className="text-sm text-ink-2">LeadLens gets both from your company website. If the site does not allow that, it sends the website's name to icon.horse, a public logo service.</p>
+          {note && <Notice>{note}</Notice>}
         </PanelBody>
       </Panel>
       {error && <Notice tone="error">{error}</Notice>}

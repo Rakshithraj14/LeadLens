@@ -6,6 +6,7 @@ export const Card = z.object({
   name: text, title: text, company: text, phone: text, email: text, website: text, linkedin: text,
   logo: text, // a small data URL
   plate: text, // the colour behind the logo, or '' when it brings its own background
+  lookedUp: text, // the website last searched for a logo, so a logo the user removed stays removed
   color: z.string().regex(/^#[0-9a-f]{6}$/i).catch('#1da8f9').default('#1da8f9'),
 })
 export type Card = z.infer<typeof Card>
@@ -72,6 +73,20 @@ export function paint(color: string) {
       return { panel, ink, chipText: fromHsl(h, s, q), qr: [0, 0.05, 0.1].map((up) => fromHsl(h + up * 120, s, Math.min(0.95, q + up))) }
     }
   }
+}
+
+/** A brand colour, and not the white, black or grey many sites give. */
+export function isColourful(c: string) {
+  if (!/^#[0-9a-f]{6}$/i.test(c)) return false
+  const [, s, l] = toHsl(rgb(c))
+  return s >= 0.25 && l >= 0.12 && l <= 0.92
+}
+
+/** A web page's icons, the best three first: drawings, then the largest. */
+export function pickIcons(links: { rel: string; href: string; sizes: string; type: string }[], page: string): string[] {
+  const score = (l: (typeof links)[number]) => (/svg/i.test(l.type + l.href.split('?')[0]) ? 10_000 : Number(l.sizes.match(/\d+/)?.[0]) || (/apple/i.test(l.rel) ? 180 : 0))
+  return links.filter((l) => /(^|\s)(icon|apple-touch-icon(-precomposed)?)(\s|$)/i.test(l.rel)).sort((a, b) => score(b) - score(a)).slice(0, 3)
+    .flatMap((l) => { try { const u = new URL(l.href, page); return /^(https|data):$/.test(u.protocol) ? [u.href] : [] } catch { return [] } })
 }
 
 /** The main colour of a logo and a plate it shows up on, from its pixels (RGBA). */

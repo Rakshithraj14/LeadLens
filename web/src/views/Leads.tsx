@@ -1,10 +1,12 @@
-import { CameraIcon, CheckIcon, MagnifyingGlassIcon, SortDescendingIcon } from '@phosphor-icons/react'
+import { CameraIcon, CheckIcon, EnvelopeSimpleIcon, MagnifyingGlassIcon, SortDescendingIcon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useApp } from '../app/ctx'
 import { eventsOf } from '../core/events'
 import type { Lead, Temp } from '../core/lead'
-import { Button, FitRing, TEMP_VAR, ago } from '../ui/kit'
+import { fillMail, gmailLink, mailTo, pickMail } from '../core/mail'
+import { fmtDate } from '../core/store'
+import { Button, FitRing, Notice, TEMP_VAR, ago } from '../ui/kit'
 
 const FILTERS: (Temp | 'All')[] = ['All', 'Hot', 'Warm', 'Cold', 'Unscored', 'Needs review']
 type Sort = 'fit' | 'new'
@@ -18,7 +20,7 @@ function useNow(ms = 60_000) {
 const haystack = (l: Lead) => [l.name, l.company, l.job_title, l.email, l.city_country, l.industry, l.event, l.notes].join(' ').toLowerCase()
 
 export function LeadsView() {
-  const { leads: all, loading, setOpen, setTab, open } = useApp()
+  const { leads: all, loading, setOpen, setTab, open, profile, me, saveLead } = useApp()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Temp | 'All'>('All')
   const [at, setAt] = useState('') // '' = every event, ' ' = leads without one
@@ -42,8 +44,23 @@ export function LeadsView() {
       .sort((a, b) => (sort === 'fit' ? b.fit - a.fit || b.createdAt - a.createdAt : b.createdAt - a.createdAt))
   }, [leads, filter, dq, sort])
 
+  // Gmail opens with the lead's message filled in, and the lead is marked as emailed, as it is from the lead itself.
+  const [mailed, setMailed] = useState<{ id: string; who: string; before: string; auto: boolean; error?: string } | null>(null)
+  async function handOver(l: Lead) {
+    const m = { id: l.id, who: l.name || l.company || l.email, before: l.emailed, auto: !!l.auto_mail }
+    setMailed(m)
+    try { await saveLead({ ...l, emailed: fmtDate(Date.now()) }) }
+    catch (e) { setMailed({ ...m, error: e instanceof Error ? e.message : 'Try again.' }) }
+  }
+  async function notSent() {
+    const l = mailed && all.find((x) => x.id === mailed.id)
+    if (!mailed || !l) return setMailed(null)
+    try { await saveLead({ ...l, emailed: mailed.before }); setMailed(null) }
+    catch (e) { setMailed({ ...mailed, error: e instanceof Error ? e.message : 'Try again.' }) }
+  }
+
   return (
-    <div>
+    <div className="mx-auto max-w-3xl">
       <div className="mb-5 flex items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-extrabold tracking-[-0.02em]">Leads</h1>
@@ -92,27 +109,46 @@ export function LeadsView() {
       ) : (
         <ul className="mt-5 grid grid-cols-1 gap-2">
           {shown.map((l) => (
-            <li key={l.id}>
+            <li key={l.id} className="relative">
               {open === l.id ? <div className="h-[84px] rounded-2xl bg-sunken" /> : (
                 <motion.button layoutId={'lead-' + l.id} data-lead={l.id} onClick={() => setOpen(l.id)}
-                  className="flex w-full items-center gap-4 rounded-2xl bg-surface p-3 pr-4 text-left transition-colors hover:bg-sunken">
+                  className="flex w-full items-center gap-3 rounded-2xl bg-surface p-3 pr-16 sm:gap-4 sm:pr-18 text-left transition-colors hover:bg-sunken">
                   <FitRing fit={l.fit} temp={l.temp} />
-                  <span className="min-w-0 flex-1 lg:max-w-xs">
+                  <span className="min-w-0 flex-1">
                     <span className="block truncate font-bold">{l.name || l.company || 'Unread photo'}</span>
-                    <span className="block truncate text-sm text-ink-2">{[l.job_title, l.company].filter(Boolean).join(' at ') || <span className="lg:hidden">{l.why}</span>}</span>
+                    <span className="block truncate text-sm text-ink-2">{[l.job_title, l.company].filter(Boolean).join(' at ') || <span className="sm:hidden">{l.why}</span>}</span>
+                    <span className="hidden truncate text-sm text-ink-3 sm:block">{l.why}</span>
                   </span>
-                  <span className="prose-text hidden min-w-0 flex-1 text-sm text-ink-2 lg:line-clamp-2">{l.why}</span>
-                  <span className="shrink-0 text-right text-sm lg:w-28">
+                  <span className="shrink-0 text-right text-sm">
                     <span className="block font-bold" style={{ color: TEMP_VAR[l.temp] }}>{l.temp}</span>
                     {l.emailed || l.messaged
                       ? <span className="flex items-center justify-end gap-1 text-ink-3"><CheckIcon size={14} weight="bold" /> Contacted</span>
-                      : <span className="block text-ink-3">{ago(l.createdAt, now)}</span>}
+                      : <span className="block text-ink-3 max-sm:hidden">{ago(l.createdAt, now)}</span>}
                   </span>
                 </motion.button>
+              )}
+              {open !== l.id && mailTo(l.email) && (
+                <a href={gmailLink(l.email, fillMail(profile.mail[pickMail(l)], l, profile, me))} target="_blank" rel="noreferrer" onClick={() => void handOver(l)}
+                  aria-label={`Email ${l.name || l.company || l.email} in Gmail`} title="Email in Gmail"
+                  className="absolute right-3 top-1/2 grid size-12 -translate-y-1/2 place-items-center rounded-xl text-ink-2 transition hover:bg-raised hover:text-accent active:scale-95">
+                  <EnvelopeSimpleIcon size={24} />
+                </a>
               )}
             </li>
           ))}
         </ul>
+      )}
+      {mailed && (
+        <div className="sticky bottom-24 z-20 mt-6 rounded-2xl bg-surface p-3 shadow-xl shadow-black/25 md:bottom-6">
+          <Notice tone={mailed.error ? 'error' : 'ok'} action={
+            <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:gap-4">
+              {!mailed.error && <button className="min-h-11 font-bold underline underline-offset-4 sm:min-h-0" onClick={() => void notSent()}>I did not send it</button>}
+              <button className="min-h-11 font-bold underline underline-offset-4 sm:min-h-0" onClick={() => setMailed(null)}>Close</button>
+            </span>}>
+            <span className="block text-left">{mailed.error ? `The contact date was not saved. ${mailed.error}`
+              : `Press Send in Gmail. ${mailed.who} is marked as emailed${mailed.auto ? ', so the automatic email will not go' : ''}.`}</span>
+          </Notice>
+        </div>
       )}
     </div>
   )

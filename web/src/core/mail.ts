@@ -21,12 +21,13 @@ export function fillMail(t: Template, lead: Pick<Lead, 'name' | 'company'>, p: P
   const values: Record<string, string> = {
     '{name}': lead.name || (lead.company ? `${lead.company} team` : 'Sir or Madam'),
     '{company}': lead.company || 'your company',
-    '{event}': p.event, '{my_name}': me, '{my_company}': p.company,
+    '{event}': p.event, '{my_name}': me, '{my_company}': p.company || 'our company',
   }
   const fill = (s: string) => {
     let x = s
     if (!p.event) x = x.replace(/ (at|from|during) \{event\}/g, '')
     if (!me) x = x.replace(/^\{my_name\}\n/gm, '').replace(/\{my_name\} from /g, '')
+    if (!p.company) x = x.replace(/^\{my_company\}$/gm, '').replace(/ from \{my_company\}/g, '')
     return x.replace(/\{\w+\}/g, (tag) => values[tag] ?? tag)
   }
   return { subject: fill(t.subject).replace(/\s+/g, ' ').trim(), body: fill(t.body).trim() }
@@ -64,6 +65,6 @@ export function mailFrom(reply: string, channel: Channel = 'mail'): Template {
 
 /** The email that invites a teammate to the shared sheet. `url` opens LeadLens with the sheet filled in. */
 export const inviteMail = (company: string, me: string, url: string): Template => ({
-  subject: `Join ${company} on LeadLens`,
-  body: `Hello,\n\n${me ? `${me} from ${company}` : company} invited you to scan business cards into one shared lead list.\n\n1. Open this link on the phone or computer you will use:\n${url}\n2. Tap Connect sheet.\n3. Add your AI key in Settings, then start scanning.\n\nPlease keep this link private. Anyone who has it can read and change our leads.`,
+  subject: `Join ${company || 'our team'} on LeadLens`,
+  body: `Hello,\n\n${me && company ? `${me} from ${company}` : me || company || 'Our team'} invited you to scan business cards into one shared lead list.\n\n1. Open this link on the phone or computer you will use:\n${url}\n2. Tap Connect sheet.\n3. Add your AI key in Settings, then start scanning.\n\nPlease keep this link private. Anyone who has it can read and change our leads.`,
 })

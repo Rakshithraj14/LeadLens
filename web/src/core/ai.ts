@@ -62,6 +62,11 @@ function models(s: AiSettings, task: Task) {
   return [...new Set([own, ...presetOf(s.preset).models[task]].filter(Boolean))]
 }
 
+/** There is a key where one is needed, and a model to ask. */
+export const aiReady = (s: AiSettings) => (!presetOf(s.preset).needsKey || !!s.apiKey) && !!baseOf(s) && models(s, 'score').length > 0
+/** Providers that can search the web as part of an answer. */
+export const canSearch = (s: AiSettings) => kindOf(s) !== 'openai' || s.preset === 'openrouter'
+
 function headers(s: AiSettings): Record<string, string> {
   const k = kindOf(s)
   if (k === 'anthropic') return { 'x-api-key': s.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }
@@ -69,25 +74,26 @@ function headers(s: AiSettings): Record<string, string> {
   return s.apiKey ? { authorization: 'Bearer ' + s.apiKey } : {}
 }
 
-function request(s: AiSettings, model: string, task: Task, prompt: string, img?: Image): [string, RequestInit] {
+function request(s: AiSettings, model: string, task: Task, prompt: string, img?: Image, search = false): [string, RequestInit] {
   const h = { 'content-type': 'application/json', ...headers(s) }
-  const max = task === 'score' ? 4000 : 2500
+  const max = search ? 8000 : task === 'score' ? 4000 : 2500
   const k = kindOf(s)
   if (k === 'anthropic') {
     const content = [...(img ? [{ type: 'image', source: { type: 'base64', media_type: img.mime, data: img.b64 } }] : []), { type: 'text', text: prompt }]
-    return [baseOf(s) + '/messages', { method: 'POST', headers: h, body: JSON.stringify({ model, max_tokens: max, messages: [{ role: 'user', content }] }) }]
+    return [baseOf(s) + '/messages', { method: 'POST', headers: h, body: JSON.stringify({ model, max_tokens: max, messages: [{ role: 'user', content }],
+      ...(search && { tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 3 }] }) }) }]
   }
   if (k === 'gemini') {
     const parts = [...(img ? [{ inline_data: { mime_type: img.mime, data: img.b64 } }] : []), { text: prompt }]
     return [`${baseOf(s)}/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST', headers: h,
-      body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }),
+      body: JSON.stringify({ contents: [{ role: 'user', parts }], ...(search ? { tools: [{ google_search: {} }] } : { generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } }) }),
     }]
   }
   const content = img ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:${img.mime};base64,${img.b64}` } }] : prompt
   return [baseOf(s) + '/chat/completions', {
     method: 'POST', headers: h,
-    body: JSON.stringify({ model, temperature: task === 'score' ? 0.1 : 0.2, max_tokens: max, messages: [{ role: 'user', content }] }),
+    body: JSON.stringify({ model, temperature: task === 'score' ? 0.1 : 0.2, max_tokens: max, messages: [{ role: 'user', content }], ...(search && { plugins: [{ id: 'web' }] }) }),
   }]
 }
 
@@ -100,7 +106,7 @@ function text(k: Kind, j: any): string {
 }
 
 /** Call the user's provider, falling back to the next model when one is missing, rate-limited or down. */
-export async function callAI(s: AiSettings, task: Task, prompt: string, img?: Image, signal?: AbortSignal): Promise<string> {
+export async function callAI(s: AiSettings, task: Task, prompt: string, img?: Image, signal?: AbortSignal, search = false): Promise<string> {
   if (presetOf(s.preset).needsKey && !s.apiKey) throw new AiError('NO_KEY')
   const list = models(s, task)
   if (!list.length) throw new AiError('NO_MODEL')
@@ -108,7 +114,7 @@ export async function callAI(s: AiSettings, task: Task, prompt: string, img?: Im
   for (const model of list) {
     let res: Response
     try {
-      const [url, init] = request(s, model, task, prompt, img)
+      const [url, init] = request(s, model, task, prompt, img, search)
       res = await fetch(url, { ...init, signal })
     } catch (e) {
       if (signal?.aborted) throw e

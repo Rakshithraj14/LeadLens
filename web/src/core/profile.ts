@@ -73,10 +73,10 @@ export const DEFAULT_MAIL: MailSettings = { from: 75, chat: DEFAULT_CHAT, auto: 
 
 export const Profile = z
   .object({
-    company: z.string().min(1),
+    company: z.string(), // this, `offer` and `idealCustomer` are empty when setup was skipped
     website: z.string().default(''),
-    offer: z.string().min(1), // what the company sells or does
-    idealCustomer: z.string().min(1),
+    offer: z.string(), // what the company sells or does
+    idealCustomer: z.string(),
     event: z.string().default(''), // optional: where leads are being met, e.g. "GITEX 2026, Dubai"
     leadTypes: z.array(z.string().min(1)).min(1),
     criteria: z.array(Criterion).min(1),
@@ -87,6 +87,9 @@ export const Profile = z
   .refine((p) => p.criteria.reduce((s, c) => s + c.max, 0) === 100, { message: 'Criteria weights must add up to 100' })
   .refine((p) => new Set(p.criteria.map((c) => c.key)).size === p.criteria.length, { message: 'Criterion keys must be unique' })
 export type Profile = z.infer<typeof Profile>
+
+/** Whether there is anything to score leads against. */
+export const isDescribed = (p: Pick<Profile, 'offer' | 'idealCustomer'>) => !!p.offer.trim() && !!p.idealCustomer.trim()
 
 export const NOT_RELEVANT = 'Not relevant'
 

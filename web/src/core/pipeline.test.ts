@@ -52,6 +52,12 @@ describe('readAndScore', () => {
     const [l] = await readAndScore(profile, ai, { ...input, qr: 'https://www.linkedin.com/in/mira' })
     expect(l).toMatchObject({ temp: 'Needs review', linkedin: 'https://www.linkedin.com/in/mira' })
   })
+  it('reads the card without scoring when the company setup was skipped', async () => {
+    fake({ contacts: [{ name: 'Ana' }] }, { scores: { need: 35 } })
+    const [l] = await readAndScore({ ...profile, company: '', offer: '', idealCustomer: '' }, ai, input)
+    expect(l).toMatchObject({ name: 'Ana', temp: 'Unscored' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
   it('throws NO_VISION so the caller can retry with OCR text', async () => {
     fake(400, {})
     await expect(readAndScore(profile, ai, input)).rejects.toThrow('NO_VISION')

@@ -2,7 +2,7 @@ import { AiError, aiErrorText, callAI, type AiSettings, type Image } from './ai'
 import { contactsFrom, emptyLead, parseJSON, scoreFrom, type Lead, type Source } from './lead'
 import { mailFrom, type Channel } from './mail'
 import { qrContact, withQr } from './qr'
-import type { Profile, Template } from './profile'
+import { isDescribed, type Profile, type Template } from './profile'
 import { mailPrompt, scorePrompt, scanPrompt } from './prompts'
 
 export interface ScanInput { id: string; by: string; at?: number; source: Source; image?: Image; ocr?: string; qr?: string; photo: string }
@@ -28,10 +28,12 @@ export async function readAndScore(profile: Profile, ai: AiSettings, input: Scan
     const reason = e instanceof AiError ? aiErrorText(e) : 'No contact details found in this photo.'
     if (!contacts.length) return [emptyLead({ ...qr, ...base, id: input.id, temp: 'Needs review', why: `${reason} Open the photo and type the details.` })]
   }
-  onScoring?.()
+  const score = isDescribed(profile)
+  if (score) onScoring?.()
   return Promise.all(
     contacts.map(async (c, i) => {
       const lead = emptyLead({ ...base, ...c, id: input.id + (i ? '-' + (i + 1) : '') })
+      if (!score) return { ...lead, why: 'Not scored yet. Say what your company sells in Settings, then open the lead and tap Re-score.' }
       try {
         const reply = await callAI(ai, 'score', scorePrompt(profile, lead), undefined, signal)
         return { ...lead, ...scoreFrom(parseJSON(reply), lead, profile) }
@@ -45,6 +47,7 @@ export async function readAndScore(profile: Profile, ai: AiSettings, input: Scan
 
 /** Score an edited lead again. */
 export async function rescore(profile: Profile, ai: AiSettings, lead: Lead): Promise<Lead> {
+  if (!isDescribed(profile)) throw new Error('Say what your company sells in Settings first, so there is something to score against.')
   const reply = await callAI(ai, 'score', scorePrompt(profile, lead))
   return { ...lead, ...scoreFrom(parseJSON(reply), lead, profile) }
 }

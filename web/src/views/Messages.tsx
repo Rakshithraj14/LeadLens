@@ -94,8 +94,15 @@ export function Messages({ m, set, dirty, turnOn, toGoogle }: { m: MailSettings;
           <span aria-hidden className={`flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors ${on ? 'justify-end bg-accent' : 'justify-start bg-ink-3'}`}><span className="size-6 rounded-full bg-white" /></span>
         </button>
         {on && (
+          <div className="grid gap-2">
+            <p className="text-left font-bold">Send after the scan</p>
+            <Segmented label="Send after the scan" value={String(a.wait)} onChange={(v) => upd({ wait: Number(v) })}
+              options={[...new Set([10, 15, 30, a.wait])].sort((x, y) => x - y).map((n) => ({ value: String(n), label: waitText(n) }))} />
+          </div>
+        )}
+        {on && (
           <p className="flex items-center justify-between gap-4 text-left text-ink-2">
-            <span>{a.who === 'all' ? 'To everyone with an email' : 'To hot leads only'}, {waitText(a.wait)} after the scan.</span>
+            <span>{a.who === 'all' ? 'To everyone with an email' : 'To hot leads only'}.</span>
             <button className={quiet} aria-expanded={options} onClick={() => setOptions(!options)}>{options ? 'Done' : 'Change'}</button>
           </p>
         )}
@@ -103,8 +110,6 @@ export function Messages({ m, set, dirty, turnOn, toGoogle }: { m: MailSettings;
           <div className="grid gap-3">
             <Segmented label="Who gets one" value={a.who} onChange={(who) => { upd({ who }); setKind('strong') }}
               options={[{ value: 'all', label: 'Everyone' }, { value: 'strong', label: 'Hot leads only' }]} />
-            <Segmented label="Wait before sending" value={String(a.wait)} onChange={(v) => upd({ wait: Number(v) })}
-              options={[...new Set([5, 10, 30, 60, a.wait])].sort((x, y) => x - y).map((n) => ({ value: String(n), label: waitText(n) }))} />
             <p className="text-left text-sm text-ink-3">Skipped when the card was hard to read, the lead is not relevant, or they work at your company.</p>
           </div>
         )}

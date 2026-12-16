@@ -182,7 +182,7 @@ export function MyCard() {
               <input type="color" value={c.color} onChange={(e) => set({ color: e.target.value })} className="h-11 w-14 cursor-pointer rounded-lg border border-line bg-transparent p-1" />
             </label>
           </div>
-          <p className="text-sm text-ink-2">LeadLens gets both from your company website. If the site does not allow that, it sends the website's name to icon.horse, a public logo service.</p>
+          <p className="text-sm text-ink-2">LeadLens gets both from your company website. If the site does not allow that, it sends the website’s name to two public logo services, apistemic and icon.horse. Logos by <a href="https://logos.apistemic.com" target="_blank" rel="noopener" className="font-bold underline underline-offset-4 hover:text-ink">apistemic logos</a>.</p>
           {note && <Notice>{note}</Notice>}
         </PanelBody>
         <PanelBody><div><Button onClick={done}>Done</Button></div></PanelBody>

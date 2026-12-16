@@ -24,7 +24,8 @@ const SHARP = 96 // pixels; a smaller icon looks blurred on the card
 
 /**
  * The logo and colour of a company, from its website. Null when there is no usable logo.
- * Most sites do not let a browser read them from another page. For those, icon.horse, a public service, gets the icon by the website's name.
+ * Most sites do not let a browser read them from another page. For those, two public services know logos by the website's name:
+ * apistemic has proper logos and asks for a visible credit (in Card.tsx), icon.horse has the small icon of nearly every site.
  */
 export async function fetchBrand(website: string): Promise<Brand | null> {
   const home = new URL(websiteUrl(website))
@@ -49,5 +50,9 @@ export async function fetchBrand(website: string): Promise<Brand | null> {
       if (found) return { ...found, color: isColourful(theme) ? theme : found.color }
     }
   }
-  return icon(`https://icon.horse/icon/${home.hostname}`).catch(() => null)
+  for (const url of [`https://logos-api.apistemic.com/domain:${bare}?fallback=404`, `https://icon.horse/icon/${home.hostname}`]) {
+    const found = await icon(url).catch(() => null)
+    if (found) return found
+  }
+  return null
 }

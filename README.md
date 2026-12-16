@@ -66,7 +66,7 @@ Each lead remembers its event, follow-ups name it, and **Filters** on the Leads 
 
 ## Your visiting card
 
-**Settings > Account** has your own card, in your logo's colour. Fill in your name, job title, company, mobile number, email and company website, and add your LinkedIn if you like. The logo and colour come from the company website, or from a file you choose. A site that browsers may not read is looked up by name through icon.horse, a public logo service. The QR code opens the company website. The card is kept on this device.
+**Settings > Account** has your own card, in your logo's colour. Fill in your name, job title, company, mobile number, email and company website, and add your LinkedIn if you like. The logo and colour come from the company website, or from a file you choose. A site that browsers may not read is looked up by name through two public logo services, [apistemic logos](https://logos.apistemic.com) and icon.horse. apistemic is free if you credit it, on the card form and on your homepage. The QR code opens the company website. The card is kept on this device.
 
 ## Follow-up messages
 

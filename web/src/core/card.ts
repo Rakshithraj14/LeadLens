@@ -3,7 +3,7 @@ import { z } from 'zod'
 /** The user's own visiting card. Kept on this device, because each person on a team has their own. */
 const text = z.string().default('')
 export const Card = z.object({
-  name: text, title: text, company: text, phone: text, email: text, website: text, linkedin: text, place: text,
+  name: text, title: text, company: text, phone: text, email: text, website: text, linkedin: text,
   logo: text, // a small data URL
   plate: text, // the colour behind the logo, or '' when it brings its own background
   color: z.string().regex(/^#[0-9a-f]{6}$/i).catch('#1da8f9').default('#1da8f9'),
@@ -25,28 +25,9 @@ export const site = (s: string) => s.trim().replace(/^https?:\/\//i, '').replace
 /** A full LinkedIn address from a link, "in/surya" or just "surya". */
 export const linkedinUrl = (s: string) => (/linkedin\.com/i.test(s) ? url(s.trim()) : 'https://www.linkedin.com/in/' + s.trim().replace(/^[/@]*(in\/)?/i, ''))
 
-/** There is enough here for someone to save. */
-export const canShare = (c: Card) => !!c.name.trim() && !!(c.phone.trim() || c.email.trim())
-
-/** The contact itself, so a phone can save it with no internet and without LeadLens. */
-export function vcard(c: Card): string {
-  const e = (s: string) => s.trim().replace(/[\r\n]+/g, ' ').replace(/([\\,;])/g, '\\$1')
-  const words = c.name.trim().split(/\s+/)
-  const last = words.length > 1 ? words.pop()! : ''
-  const comma = c.place.lastIndexOf(',')
-  const [city, country] = comma < 0 ? [c.place, ''] : [c.place.slice(0, comma), c.place.slice(comma + 1)]
-  return [
-    'BEGIN:VCARD', 'VERSION:3.0',
-    `N:${e(last)};${e(words.join(' '))};;;`, `FN:${e(c.name)}`,
-    c.company.trim() && `ORG:${e(c.company)}`,
-    c.title.trim() && `TITLE:${e(c.title)}`,
-    c.phone.trim() && `TEL;TYPE=CELL:${e(c.phone)}`,
-    c.email.trim() && `EMAIL:${e(c.email)}`,
-    c.website.trim() && `URL:${url(c.website.trim())}`,
-    c.linkedin.trim() && `URL:${linkedinUrl(c.linkedin)}`,
-    c.place.trim() && `ADR:;;;${e(city)};;;${e(country)}`,
-    'END:VCARD',
-  ].filter(Boolean).join('\r\n')
+/** Where the QR code goes: the company website, or '' when it is missing or not an address. */
+export function websiteUrl(s: string): string {
+  try { const u = new URL(url(s.trim())); return /^https?:$/.test(u.protocol) && /[^.]\.[^.]/.test(u.hostname) ? u.href : '' } catch { return '' }
 }
 
 /* ---------------------------------------------------------------- colours */

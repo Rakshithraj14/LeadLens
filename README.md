@@ -66,7 +66,7 @@ Each lead remembers its event, follow-ups name it, and **Filters** on the Leads 
 
 ## Your visiting card
 
-**Settings > Account** has your own card, in your logo's colour. Fill in your name, job title, company, mobile number and email, and add a website, LinkedIn, city and logo if you like. Anyone who points a phone camera at its QR code can save you as a contact. The details are in the code itself, so it works without internet or LeadLens. The card is kept on this device.
+**Settings > Account** has your own card, in your logo's colour. Fill in your name, job title, company, mobile number, email and company website, and add your LinkedIn and logo if you like. Its QR code opens the company website. The card is kept on this device.
 
 ## Follow-up messages
 

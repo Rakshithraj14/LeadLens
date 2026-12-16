@@ -2,13 +2,13 @@ import { ImageIcon } from '@phosphor-icons/react'
 import { useMemo, useRef, useState } from 'react'
 import { encode } from 'uqr'
 import { useApp } from '../app/ctx'
-import { DARK, canShare, linkedinUrl, loadCard, paint, readLogo, site, storeCard, vcard, Card as CardData } from '../core/card'
+import { DARK, linkedinUrl, loadCard, paint, readLogo, site, storeCard, websiteUrl, Card as CardData } from '../core/card'
 import { Button, Field, Notice, Panel, PanelBody } from '../ui/kit'
 
 /** Dark squares on lit ones, like a grid of chips. The lit shades are all bright enough for any camera. */
 function Qr({ text, tones }: { text: string; tones: string[] }) {
   const { size, paths } = useMemo(() => {
-    const { data, size } = encode(text, { ecc: 'L', border: 4 })
+    const { data, size } = encode(text, { ecc: 'M', border: 4 })
     const paths = ['', '', '', ''] // three shades, then the dark squares
     data.forEach((row, y) => row.forEach((on, x) => {
       // The border and the three corner squares stay one colour: cameras look for those first.
@@ -20,7 +20,7 @@ function Qr({ text, tones }: { text: string; tones: string[] }) {
     return { size, paths }
   }, [text])
   return (
-    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="QR code that saves your contact" className="w-full">
+    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="QR code that opens your company website" className="w-full">
       <rect width={size} height={size} fill={tones[0]} />
       {paths.map((d, i) => <path key={i} d={d} fill={tones[i] ?? DARK} />)}
     </svg>
@@ -37,11 +37,12 @@ const Traces = () => (
 
 export function VisitingCard({ c }: { c: CardData }) {
   const p = useMemo(() => paint(c.color), [c.color])
-  const host = site(c.website).split('/')[0]
+  const web = websiteUrl(c.website)
+  const host = web && site(web).split('/')[0]
   const first = c.name.trim().split(/\s+/)[0].toLowerCase()
   const rows = [
-    ['TEL', c.phone], ['MAIL', c.email], ['WEB', site(c.website)],
-    ['IN', c.linkedin.trim() && site(linkedinUrl(c.linkedin)).replace(/^linkedin\.com\/in\//i, '')], ['LOC', c.place],
+    ['TEL', c.phone], ['MAIL', c.email],
+    ['IN', c.linkedin.trim() && site(linkedinUrl(c.linkedin)).replace(/^linkedin\.com\/in\//i, '')],
   ].filter(([, v]) => v.trim())
 
   return (
@@ -66,10 +67,10 @@ export function VisitingCard({ c }: { c: CardData }) {
           <div className="-mr-7 mt-auto pb-6 @xl:-mr-8"><Traces /></div>
         </div>
         <div className="grid content-center justify-items-center gap-4 p-6" style={{ color: p.chipText }}>
-          {canShare(c) ? <>
-            <div className="w-full max-w-80"><Qr text={vcard(c)} tones={p.qr} /></div>
-            <p className="flex items-center gap-2.5 font-mono font-bold"><span aria-hidden className="size-2 bg-white" />scan to connect_</p>
-          </> : <p className="py-10 text-center font-medium">Add your name and a phone number or email to get your QR code.</p>}
+          {web ? <>
+            <div className="w-full max-w-80"><Qr text={web} tones={p.qr} /></div>
+            <p className="flex items-center gap-2.5 font-mono font-bold"><span aria-hidden className="size-2 bg-white" />visit our website_</p>
+          </> : <p className="py-10 text-center font-medium">Add your company website to get your QR code.</p>}
         </div>
       </div>
     </article>
@@ -98,7 +99,7 @@ export function MyCard() {
   const { choice, demo, me, profile, rename, user } = useApp()
   const [c, setC] = useState<CardData>(() => {
     const saved = loadCard()
-    return saved ? { ...saved, name: saved.name || me } : CardData.parse({ name: me, company: profile.company, website: profile.website, email: user.email })
+    return saved ? { ...saved, name: saved.name || me, website: saved.website || profile.website } : CardData.parse({ name: me, company: profile.company, website: profile.website, email: user.email })
   })
   const [error, setError] = useState('')
   const [badMail, setBadMail] = useState(false)
@@ -120,7 +121,7 @@ export function MyCard() {
   return (
     <div className="grid grid-cols-1 gap-6">
       <VisitingCard c={c} />
-      <Panel title="Card details" hint={demo ? 'The demo does not save these.' : 'Saved on this device as you type. Anyone who scans your card gets all of them except the logo.'}>
+      <Panel title="Card details" hint={demo ? 'The demo does not save these.' : 'Saved on this device as you type.'}>
         <PanelBody className="sm:grid-cols-2">
           <Field label="Your name" autoComplete="name" required className="sm:col-span-2" hint={choice.kind === 'google' ? undefined : 'Also shown as “Scanned by” on each lead, and used to sign your messages.'} {...field('name')} />
           <Field label="Job title" autoComplete="organization-title" {...field('title')} />
@@ -128,9 +129,8 @@ export function MyCard() {
           <Field label="Mobile number" type="tel" autoComplete="tel" hint="Start with your country code, like +91." {...field('phone')} />
           <Field label="Work email" type="email" autoComplete="email" error={badMail ? 'This does not look like a full email address.' : undefined}
             onBlur={(e) => setBadMail(!!e.target.value && !e.target.validity.valid)} {...field('email')} />
-          <Field label="Website (optional)" inputMode="url" autoComplete="url" {...field('website')} />
+          <Field label="Company website" inputMode="url" autoComplete="url" hint="Your QR code opens this." error={c.website.trim() && !websiteUrl(c.website) ? 'Enter a full address, like example.com.' : undefined} {...field('website')} />
           <Field label="LinkedIn (optional)" inputMode="url" placeholder="linkedin.com/in/you" {...field('linkedin')} />
-          <Field label="City and country (optional)" className="sm:col-span-2" {...field('place')} />
         </PanelBody>
         <PanelBody>
           <div className="flex flex-wrap items-center gap-3">

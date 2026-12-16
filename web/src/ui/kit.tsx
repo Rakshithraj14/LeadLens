@@ -1,6 +1,6 @@
 import { CircleNotchIcon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
+import type { AnchorHTMLAttributes, ComponentProps, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
 import { useId } from 'react'
 import type { Temp } from '../core/lead'
 
@@ -13,7 +13,7 @@ const VARIANT: Record<Variant, string> = {
 }
 
 export function Button({ variant = 'primary', busy, icon, children, className = '', ...rest }:
-  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; busy?: boolean; icon?: ReactNode }) {
+  ComponentProps<'button'> & { variant?: Variant; busy?: boolean; icon?: ReactNode }) {
   return (
     <button
       {...rest}

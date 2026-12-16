@@ -1,10 +1,11 @@
-import { GlobeIcon, ImageIcon } from '@phosphor-icons/react'
+import { GlobeIcon, ImageIcon, PencilSimpleIcon } from '@phosphor-icons/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { encode } from 'uqr'
 import { useApp } from '../app/ctx'
 import { DARK, linkedinUrl, loadCard, paint, site, storeCard, websiteUrl, Card as CardData } from '../core/card'
 import { fetchBrand, openLogo } from '../lib/brand'
-import { Button, Field, Notice, Panel, PanelBody } from '../ui/kit'
+import { Button, Field, Notice, Panel, PanelBody, Row } from '../ui/kit'
 
 /** Dark squares on lit ones, like a grid of chips. The lit shades are all bright enough for any camera. */
 function Qr({ text, tones }: { text: string; tones: string[] }) {
@@ -78,9 +79,12 @@ export function VisitingCard({ c }: { c: CardData }) {
   )
 }
 
-/** The card and the details on it. Saved as the user types. */
+/** Enough for a card worth showing. The rest is optional. */
+const isFilled = (c: CardData) => !!(c.name.trim() && c.company.trim() && websiteUrl(c.website) && (c.phone.trim() || c.email.trim()))
+
+/** The card and the details on it. Saved as the user types. The details fold away once they are filled in. */
 export function MyCard() {
-  const { choice, demo, me, profile, rename, user } = useApp()
+  const { choice, demo, me, profile, rename, tab, user } = useApp()
   const [c, setC] = useState<CardData>(() => {
     const saved = loadCard()
     return saved ? { ...saved, name: saved.name || me, website: saved.website || profile.website } : CardData.parse({ name: me, company: profile.company, website: profile.website, email: user.email })
@@ -89,6 +93,11 @@ export function MyCard() {
   const [badMail, setBadMail] = useState(false)
   const [looking, setLooking] = useState(false)
   const [note, setNote] = useState('')
+  const [editing, setEditing] = useState(() => !isFilled(c))
+  if (editing && tab !== 'settings' && isFilled(c)) setEditing(false) // left for another tab
+  const card = useRef<HTMLDivElement>(null)
+  const form = useRef<HTMLDivElement>(null)
+  const edit = useRef<HTMLButtonElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const latest = useRef(c) // a logo arrives seconds later, when the user may have typed more
 
@@ -125,11 +134,31 @@ export function MyCard() {
   }
   const lookOnce = useRef(look)
   useEffect(() => { void lookOnce.current(false) }, [])
+  function open() {
+    flushSync(() => setEditing(true))
+    form.current?.focus({ preventScroll: true })
+    form.current?.scrollIntoView({ block: 'start' })
+  }
+  function done() {
+    const wrong = form.current?.querySelector<HTMLElement>('[aria-invalid="true"], input:invalid:not([required])')
+    if (wrong) return wrong.focus()
+    flushSync(() => setEditing(false))
+    edit.current?.focus({ preventScroll: true })
+    card.current?.scrollIntoView({ block: 'nearest' })
+  }
   const field = (k: keyof CardData) => ({ value: c[k], maxLength: 100, onChange: (e: { target: { value: string } }) => set({ [k]: e.target.value }) })
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <VisitingCard c={c} />
+      <div ref={card} className="scroll-mt-22"><VisitingCard c={c} /></div>
+      {!editing ? (
+        <Panel>
+          <Row title="Card details" hint="Name, contact details, logo and colour.">
+            <Button ref={edit} variant="ghost" aria-expanded={false} icon={<PencilSimpleIcon size={18} />} onClick={open}>Edit details</Button>
+          </Row>
+        </Panel>
+      ) : (
+      <div ref={form} tabIndex={-1} className="scroll-mt-22 outline-none">
       <Panel title="Card details" hint={demo ? 'The demo does not save these.' : 'Saved on this device as you type.'}>
         <PanelBody className="sm:grid-cols-2">
           <Field label="Your name" autoComplete="name" required className="sm:col-span-2" hint={choice.kind === 'google' ? undefined : 'Also shown as “Scanned by” on each lead, and used to sign your messages.'} {...field('name')} />
@@ -156,7 +185,10 @@ export function MyCard() {
           <p className="text-sm text-ink-2">LeadLens gets both from your company website. If the site does not allow that, it sends the website's name to icon.horse, a public logo service.</p>
           {note && <Notice>{note}</Notice>}
         </PanelBody>
+        <PanelBody><div><Button onClick={done}>Done</Button></div></PanelBody>
       </Panel>
+      </div>
+      )}
       {error && <Notice tone="error">{error}</Notice>}
     </div>
   )

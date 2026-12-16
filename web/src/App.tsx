@@ -1,11 +1,12 @@
 import { ApertureIcon, DeviceMobileIcon, GearSixIcon, GoogleLogoIcon, ListBulletsIcon, TableIcon, type Icon } from '@phosphor-icons/react'
 import { MotionConfig, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppCtx, invite, loadAi, saveName, savedName, storeAi, type App as AppT, type Job, type Tab, type User } from './app/ctx'
+import { AppCtx, invite, loadAi, loadPick, saveName, savePick, savedName, storeAi, type App as AppT, type Job, type Tab, type User } from './app/ctx'
 import { AiSettings } from './core/ai'
 import { cancel, rawMail, retry, revise, sendDue } from './core/automail'
 import { DemoStore } from './core/demo'
 import { DeviceStore } from './core/device'
+import { currentEvent, dayOf, shouldAsk, type Pick } from './core/events'
 import * as google from './core/google'
 import type { Lead } from './core/lead'
 import { personalise, rescore as rescoreLead } from './core/pipeline'
@@ -17,6 +18,7 @@ import type { LeadStore, Sender } from './core/store'
 import { Intro } from './ui/Intro'
 import { Logo, Mark } from './ui/Logo'
 import { Button, Notice } from './ui/kit'
+import { EventAsk } from './views/Events'
 import { LeadSheet } from './views/LeadSheet'
 import { LeadsView } from './views/Leads'
 import { Onboarding } from './views/Onboarding'
@@ -102,7 +104,7 @@ export default function App() {
     const left = (await queue.all().catch(() => [])).length
     if (left) throw new Error(`${left === 1 ? 'A scan is' : `${left} scans are`} not saved yet. Wait for ${left === 1 ? 'it' : 'them'} to finish, or discard ${left === 1 ? 'it' : 'them'} in Scan, then sign out.`)
     if (choice.kind === 'google' || loadChoice()?.kind === 'google') google.signOut()
-    forgetChoice()
+    forgetChoice(); savePick(null)
     setStore(null); setProfile(null); setUser(nobody()); setChoice({ kind: 'device' }); setError(''); setExpired(false); setPhase('welcome')
     scrollTo(0, 0)
   }, [choice])
@@ -192,9 +194,22 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
     return () => { clearInterval(t); setExpired(false) }
   }, [choice])
 
+  // The event decides itself by date. The day can change while the app stays open on a phone.
+  const [today, setToday] = useState(() => dayOf())
+  useEffect(() => {
+    const look = () => setToday(dayOf())
+    const t = setInterval(look, 60_000)
+    document.addEventListener('visibilitychange', look)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', look) }
+  }, [])
+  const [pick, setPick] = useState<Pick | null>(() => (demo ? null : loadPick()))
+  const [changing, setChanging] = useState(false)
+  const event = currentEvent(profile.events, today, pick)
+  const asking = changing ? 'change' : shouldAsk(profile.events, today, pick) ? 'open' : ''
+
   const env = useRef<Env>(null!)
-  env.current ??= { store, google: choice.kind === 'google', demo, by: user.name, profile, ai, setAi, refresh, openLead: setOpen }
-  useEffect(() => { env.current = { store, google: choice.kind === 'google', demo, by: user.name, profile, ai, setAi, refresh, openLead: setOpen } })
+  env.current ??= { store, google: choice.kind === 'google', demo, by: user.name, profile, ai, event: event?.name ?? '', setAi, refresh, openLead: setOpen }
+  useEffect(() => { env.current = { store, google: choice.kind === 'google', demo, by: user.name, profile, ai, event: event?.name ?? '', setAi, refresh, openLead: setOpen } })
   const [scans] = useState(() => createScans(env, setJobs))
   useEffect(() => {
     void scans.start()
@@ -252,7 +267,22 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
       if (atRisk) throw new Error('A scan is not saved yet. Wait for it to finish, or discard it in Scan, then sign out.')
       await signOut()
     },
-    saveProfile: async (p) => { await store.saveProfile(p); setProfile(p) },
+    saveProfile: async (p) => {
+      const now = (await store.readProfile()) ?? profile
+      const next = { ...p, events: now.events, event: now.event }
+      await store.saveProfile(next); setProfile(next)
+    },
+    saveEvents: async (fn) => {
+      const now = (await store.readProfile()) ?? profile
+      const next = { ...now, events: fn(now.events), event: '' }
+      await store.saveProfile(next); setProfile(next)
+    },
+    event, asking, changeEvent: () => { setChanging(true); scrollTo(0, 0) }, stopAsking: () => setChanging(false),
+    pickEvent: (name) => {
+      const p = { name, day: dayOf() }
+      setPick(p); setChanging(false); scrollTo(0, 0)
+      if (!demo) savePick(p)
+    },
     scan: scans.scan, retry: scans.retry, typeIn: scans.typeIn, dismiss: (id) => void scans.dismiss(id),
     sender,
     allowSending: async () => { const ok = await google.allowSending(); recheck((n) => n + 1); return ok },
@@ -272,7 +302,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
     rescore: (l) => (demo ? Promise.reject(new Error('Re-scoring is not available in the demo. Leave the demo and add your AI key to use it.')) : rescoreLead(profile, ai, l)),
     me: signature(user),
     personalise: (l, draft, channel) => (demo ? Promise.reject(new Error('The AI is not available in the demo. Leave the demo and add your AI key to use it.')) : personalise(profile, ai, l, draft, signature(user), channel)),
-  }), [demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, tab, leaveDemo, rename, choice, connect, signOut, atRisk, setProfile, scans, sender])
+  }), [demo, user, store, profile, ai, setAi, leads, loading, refresh, jobs, open, tab, leaveDemo, rename, choice, connect, signOut, atRisk, setProfile, scans, sender, event, asking])
 
   const active = jobs.filter((j) => j.status !== 'done' && j.status !== 'failed').length
   const nav: { id: Tab; label: string; Icon: Icon }[] = [
@@ -280,7 +310,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
     { id: 'scan', label: 'Scan', Icon: ApertureIcon },
     { id: 'settings', label: 'Settings', Icon: GearSixIcon },
   ]
-  const go = (t: Tab) => { setTab(t); scrollTo(0, 0) }
+  const go = (t: Tab) => { setTab(t); setChanging(false); scrollTo(0, 0) }
 
   return (
     <AppCtx.Provider value={app}>
@@ -313,7 +343,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
           {demo && <p className="mb-5 text-sm text-ink-3">Demo: scans return made-up results and nothing is saved.</p>}
           {expired && <div className="mb-5"><Notice action={<button className="shrink-0 font-bold text-ink underline underline-offset-4" onClick={() => void renew()}>Continue with Google</button>}>{renewError || 'Your Google access ran out.'}</Notice></div>}
           {listError && !expired && <div className="mb-5"><Notice tone="error" action={<button className="font-bold underline underline-offset-4" onClick={() => void refresh()}>Try again</button>}>{listError}</Notice></div>}
-          {tab === 'scan' && <ScanView />}
+          {tab === 'scan' && (asking ? <EventAsk key={asking} /> : <ScanView />)}
           {tab === 'leads' && <LeadsView />}
           {tab === 'settings' && <SettingsView />}
         </main>

@@ -2,6 +2,7 @@ import { CameraIcon, CheckIcon, MagnifyingGlassIcon, SortDescendingIcon } from '
 import { motion } from 'motion/react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useApp } from '../app/ctx'
+import { eventsOf } from '../core/events'
 import type { Lead, Temp } from '../core/lead'
 import { Button, FitRing, TEMP_VAR, ago } from '../ui/kit'
 
@@ -14,12 +15,15 @@ function useNow(ms = 60_000) {
   return now
 }
 
-const haystack = (l: Lead) => [l.name, l.company, l.job_title, l.email, l.city_country, l.industry, l.notes].join(' ').toLowerCase()
+const haystack = (l: Lead) => [l.name, l.company, l.job_title, l.email, l.city_country, l.industry, l.event, l.notes].join(' ').toLowerCase()
 
 export function LeadsView() {
-  const { leads, loading, setOpen, setTab, open } = useApp()
+  const { leads: all, loading, setOpen, setTab, open } = useApp()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Temp | 'All'>('All')
+  const [at, setAt] = useState('') // '' = every event, ' ' = leads without one
+  const events = useMemo(() => [...new Set(all.flatMap((l) => eventsOf(l.event)))], [all])
+  const leads = useMemo(() => (!at || (at !== ' ' && !events.includes(at)) ? all : all.filter((l) => (at === ' ' ? !l.event : eventsOf(l.event).includes(at)))), [all, at, events])
   const [sort, setSort] = useState<Sort>('fit')
   const dq = useDeferredValue(q)
   const now = useNow()
@@ -49,6 +53,14 @@ export function LeadsView() {
           <SortDescendingIcon size={18} /> {sort === 'fit' ? 'Best fit first' : 'Newest first'}
         </button>
       </div>
+      {!!events.length && (
+        <select aria-label="Event" value={at} onChange={(e) => { setAt(e.target.value); setFilter('All') }}
+          className="mb-3 w-full rounded-xl border border-line bg-surface px-4 py-3 font-bold outline-none focus:border-accent sm:w-auto sm:max-w-full">
+          <option value="">All events</option>
+          {events.map((n) => <option key={n}>{n}</option>)}
+          {all.some((l) => !l.event) && <option value=" ">No event</option>}
+        </select>
+      )}
       <label className="relative block">
         <span className="sr-only">Search leads</span>
         <MagnifyingGlassIcon size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-3" />
@@ -65,11 +77,11 @@ export function LeadsView() {
         ))}
       </div>
 
-      {loading && !leads.length ? (
+      {loading && !all.length ? (
         <ul className="mt-5 grid gap-2" aria-label="Loading leads">
           {[0, 1, 2, 3].map((i) => <li key={i} className="h-20 animate-pulse rounded-2xl bg-sunken" />)}
         </ul>
-      ) : !leads.length ? (
+      ) : !all.length ? (
         <div className="mt-10 rounded-3xl border border-dashed border-line p-10 text-center">
           <p className="font-display text-2xl font-extrabold">No leads yet</p>
           <p className="mx-auto mt-2 max-w-[40ch] text-ink-2">Scan the first business card you collect. It will appear here with its score.</p>

@@ -6,9 +6,9 @@ import { emptyLead, type Lead } from './lead'
 import { LinkStore, connectorScript } from './link'
 import { DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, DEFAULT_MAIL, Profile } from './profile'
 
-const base = Profile.parse({ company: 'Bean & Co', website: 'www.bean.example', offer: 'x', idealCustomer: 'y', event: 'Expo', leadTypes: DEFAULT_LEAD_TYPES, criteria: DEFAULT_CRITERIA })
+const base = Profile.parse({ company: 'Bean & Co', website: 'www.bean.example', offer: 'x', idealCustomer: 'y', leadTypes: DEFAULT_LEAD_TYPES, criteria: DEFAULT_CRITERIA })
 const on = (over: Partial<Profile['mail']['auto']> = {}): Profile => ({ ...base, mail: { ...DEFAULT_MAIL, auto: { on: true, who: 'all', wait: 10, ...over } } })
-const lead = (over: Partial<Lead> = {}) => emptyLead({ name: 'Mira', company: 'Saltline', email: 'mira@saltline.example', lead_type: 'Customer', temp: 'Warm', fit: 60, confidence: 'high', ...over })
+const lead = (over: Partial<Lead> = {}) => emptyLead({ event: 'Expo', name: 'Mira', company: 'Saltline', email: 'mira@saltline.example', lead_type: 'Customer', temp: 'Warm', fit: 60, confidence: 'high', ...over })
 const T0 = Date.parse('2026-12-14T10:00:00')
 
 describe('which leads get an automatic email', () => {

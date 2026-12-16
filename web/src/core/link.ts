@@ -1,4 +1,5 @@
 import script from './connector.gs?raw'
+import { eventsOf, tabTitle } from './events'
 import { TryLater } from './later'
 import type { Lead } from './lead'
 import type { Profile } from './profile'
@@ -34,6 +35,8 @@ export function readInvite(hash: string): string {
 export class LinkStore extends RowStore {
   url = ''
   private header: string[] = []
+  /** False when the script is from before events had their own tabs. */
+  eventTabs = false
   private mail: boolean | undefined // undefined: the script is from before automatic emails
   private endpoint: string
   private key: string
@@ -62,10 +65,11 @@ export class LinkStore extends RowStore {
   }
 
   async open() {
-    const r = await this.call<{ url: string; header: string[]; profile: string; mail?: boolean }>('open', { header: HEADERS })
+    const r = await this.call<{ url: string; header: string[]; profile: string; mail?: boolean; views?: boolean }>('open', { header: HEADERS })
     this.url = /^https:\/\/docs\.google\.com\//.test(r.url) ? r.url : ''
     this.header = r.header
     this.profile = parseProfile(r.profile)
+    this.eventTabs = !!r.views
     this.mail = typeof r.mail === 'boolean' ? r.mail : undefined
   }
   sender(): Sender { return this.mail === undefined ? 'script-old' : this.mail ? 'script' : 'script-auth' }
@@ -75,14 +79,17 @@ export class LinkStore extends RowStore {
     await this.call('profile', { value: JSON.stringify(p) })
     this.profile = p
   }
+  async readProfile() { return parseProfile((await this.call<{ profile: string }>('open', { header: HEADERS })).profile) }
   protected async rows(): Promise<Row[]> {
     const vals = await this.call<unknown[][]>('rows')
     return vals.map((r, i) => ({ row: i + 2, lead: fromRow(r, this.header) })).filter((x) => x.lead.id)
   }
   private row(l: Lead) { return toRow(l, this.header, this.profile) }
-  protected async append(leads: Lead[]) { await this.call('append', { values: leads.map((l) => this.row(l)) }) }
+  /** The events whose tabs the script should make if they are missing. An older script ignores this. */
+  private views(leads: Lead[]) { return [...new Set(leads.flatMap((l) => eventsOf(l.event)))].map((name) => ({ name, title: tabTitle(name) })) }
+  protected async append(leads: Lead[]) { await this.call('append', { values: leads.map((l) => this.row(l)), views: this.views(leads) }) }
   // By lead ID, not row number: a teammate may have added or deleted rows since we read them.
-  protected async write({ lead }: Row, l: Lead) { await this.call('write', { id: lead.id, values: this.row(l) }) }
+  protected async write({ lead }: Row, l: Lead) { await this.call('write', { id: lead.id, values: this.row(l), views: this.views([l]) }) }
   protected async remove({ lead }: Row) { await this.call('remove', { id: lead.id }) }
   async savePhoto(scanId: string, blob: Blob) {
     const bytes = new Uint8Array(await blob.arrayBuffer())

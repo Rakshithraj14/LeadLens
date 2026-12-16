@@ -1,3 +1,4 @@
+import { addEvents } from './events'
 import { NOT_RELEVANT, type Criterion, type Profile, type Region } from './profile'
 
 export type Temp = 'Hot' | 'Warm' | 'Cold' | 'Unscored' | 'Needs review'
@@ -8,6 +9,7 @@ export interface Lead {
   id: string
   createdAt: number
   by: string
+  event: string // where they were met; several when met again (see events.ts)
   name: string
   job_title: string
   company: string
@@ -47,7 +49,7 @@ const str = (v: unknown, max = 800) => String(v ?? '').trim().slice(0, max)
 
 export function emptyLead(over: Partial<Lead> = {}): Lead {
   return {
-    id: newId(), createdAt: Date.now(), by: '', name: '', job_title: '', company: '', phone: '', email: '', website: '',
+    id: newId(), createdAt: Date.now(), by: '', event: '', name: '', job_title: '', company: '', phone: '', email: '', website: '',
     linkedin: '', city_country: '', industry: '', company_size: '', works_on: '', confidence: '', lead_type: NOT_RELEVANT,
     scores: {}, fit: 0, temp: 'Unscored', why: '', reasoning: '', pitch: '', notes: '', follow_up: '', emailed: '', messaged: '', auto_mail: '', source: 'card', photo: '',
     ...over,
@@ -190,6 +192,7 @@ export function merge(old: Lead, neu: Lead, when: string): Lead {
   const nrec = neu as unknown as Record<string, unknown>
   for (const k of CONTACT_KEYS) if (!rec[k] && nrec[k]) rec[k] = nrec[k]
   if (!m.photo) m.photo = neu.photo
+  m.event = addEvents(old.event, neu.event)
   if (neu.temp !== 'Unscored' && neu.temp !== 'Needs review') {
     Object.assign(m, { scores: neu.scores, fit: neu.fit, temp: neu.temp, lead_type: neu.lead_type, why: neu.why, reasoning: neu.reasoning, pitch: neu.pitch || m.pitch })
   }

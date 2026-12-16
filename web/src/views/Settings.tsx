@@ -8,6 +8,7 @@ import { isDescribed } from '../core/profile'
 import { GoogleStore, toCsv } from '../core/store'
 import { Button, Field, Notice, Segmented } from '../ui/kit'
 import { AiForm, CompanyForm, CriteriaEditor, NO_COMPANY, buildProfile, companyDraft } from './forms'
+import { EventList } from './Events'
 import { Messages } from './Messages'
 import { StorageForm } from './StorageForm'
 
@@ -17,7 +18,7 @@ const SECTIONS: { id: Section; label: string; Icon: Icon; title: string; body: s
   { id: 'scoring', label: 'Scoring', Icon: GaugeIcon, title: 'What makes a good lead', body: 'Each lead gets a score out of 100 from these criteria.' },
   { id: 'key', label: 'API key', Icon: KeyIcon, title: 'Your AI provider', body: 'Use a key from any provider. Changes here are saved as you type, on this device only.' },
   { id: 'mail', label: 'Messages', Icon: ChatTextIcon, title: 'Follow-up messages', body: 'Hot, warm and cold leads each get their own message.' },
-  { id: 'general', label: 'General', Icon: SlidersHorizontalIcon, title: 'General', body: 'Your account, where leads are saved, and how the app looks.' },
+  { id: 'general', label: 'General', Icon: SlidersHorizontalIcon, title: 'General', body: 'Your account, your events, where leads are saved, and how the app looks.' },
 ]
 
 const Block = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -57,6 +58,7 @@ function General({ google }: { google: boolean }) {
         ) : <div><Button variant="ghost" icon={<SignOutIcon size={20} />} onClick={() => { setStay(''); setSure(true) }}>Sign out</Button></div>)}
         {stay && <Notice tone="error">{stay}</Notice>}
       </Block>
+      <Block title="Events"><EventList /></Block>
       <Block title="Where leads are saved">
         {demo
           ? <Notice action={<button className="font-bold underline underline-offset-4" onClick={leaveDemo}>Leave demo</button>}>The demo saves nothing. Leave it to choose where your leads go.</Notice>
@@ -91,7 +93,8 @@ export function SettingsView() {
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
 
   const reset = () => { setDraft(companyDraft(profile)); setCriteria(profile.criteria); setTypes(profile.leadTypes); setMail(profile.mail) }
-  useEffect(reset, [profile]) // saved, or a connected sheet brought its own profile
+  const saved = JSON.stringify({ ...profile, events: [], event: '' }) // events are saved on their own, which must not undo what is typed here
+  useEffect(reset, [saved]) // saved, or a connected sheet brought its own profile
   const dirty = JSON.stringify([draft, criteria, types, mail]) !== JSON.stringify([companyDraft(profile), profile.criteria, profile.leadTypes, profile.mail])
   const section = SECTIONS.find((s) => s.id === at)!
 

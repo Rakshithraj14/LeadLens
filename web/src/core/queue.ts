@@ -8,6 +8,7 @@ export interface Queued {
   source: Source
   by: string
   at: number
+  event?: string
   qr?: string // missing = not looked for yet
   leads?: Lead[] // already read: only saving is left, so the AI is not paid twice
 }

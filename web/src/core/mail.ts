@@ -1,3 +1,4 @@
+import { lastEvent } from './events'
 import { parseJSON, waLink, type Lead, type Temp } from './lead'
 import type { MailSettings, Profile, Template } from './profile'
 
@@ -17,15 +18,16 @@ export const pickMail = (lead: Pick<Lead, 'temp'>): MailKind => KINDS.find((k) =
 export const TAGS = ['{name}', '{company}', '{event}', '{my_name}', '{my_company}']
 
 /** Fill a template for one lead. A missing detail is worded around, so no email goes out with a gap in it. */
-export function fillMail(t: Template, lead: Pick<Lead, 'name' | 'company'>, p: Pick<Profile, 'company' | 'event'>, me: string): Template {
+export function fillMail(t: Template, lead: Pick<Lead, 'name' | 'company' | 'event'>, p: Pick<Profile, 'company'>, me: string): Template {
+  const event = lastEvent(lead.event)
   const values: Record<string, string> = {
     '{name}': lead.name || (lead.company ? `${lead.company} team` : 'Sir or Madam'),
     '{company}': lead.company || 'your company',
-    '{event}': p.event, '{my_name}': me, '{my_company}': p.company || 'our company',
+    '{event}': event, '{my_name}': me, '{my_company}': p.company || 'our company',
   }
   const fill = (s: string) => {
     let x = s
-    if (!p.event) x = x.replace(/ (at|from|during) \{event\}/g, '')
+    if (!event) x = x.replace(/ (at|from|during) \{event\}/g, '')
     if (!me) x = x.replace(/^\{my_name\}\n/gm, '').replace(/\{my_name\} from /g, '')
     if (!p.company) x = x.replace(/^\{my_company\}$/gm, '').replace(/ from \{my_company\}/g, '')
     return x.replace(/\{\w+\}/g, (tag) => values[tag] ?? tag)

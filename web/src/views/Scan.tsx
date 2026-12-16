@@ -168,7 +168,7 @@ function Best() {
 }
 
 export function ScanView() {
-  const { jobs, scan, profile, ai, demo, setTab } = useApp()
+  const { jobs, scan, profile, ai, demo, setTab, event, changeEvent } = useApp()
   const online = useSyncExternalStore(onlineEvents, () => navigator.onLine)
   const camera = useRef<HTMLInputElement>(null)
   const gallery = useRef<HTMLInputElement>(null)
@@ -178,7 +178,10 @@ export function ScanView() {
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div>
         <h1 className="font-display text-3xl font-extrabold tracking-[-0.02em]">Scan a lead</h1>
-        <p className="mb-5 text-ink-2">{profile.event ? `At ${profile.event}. ` : ''}{isDescribed(profile) && profile.company && `Scored for ${profile.company}.`}</p>
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <p className="min-w-0 text-ink-2 wrap-anywhere">{event ? <>At <b className="text-ink">{event.name}</b></> : 'No event chosen'}</p>
+          <button onClick={changeEvent} aria-label={event ? 'Change event' : undefined} className="min-h-11 shrink-0 font-bold text-ink underline underline-offset-4">{event ? 'Change' : 'Add event'}</button>
+        </div>
         {!ai.apiKey && !demo && presetOf(ai.preset).needsKey && (
           <div className="mb-5"><Notice action={<button className="font-bold underline underline-offset-4" onClick={() => setTab('settings')}>Open Settings</button>}>Add your AI key so LeadLens can read cards.</Notice></div>
         )}

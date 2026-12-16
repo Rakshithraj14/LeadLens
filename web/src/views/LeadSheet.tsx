@@ -5,6 +5,7 @@ import { useApp } from '../app/ctx'
 import { aiErrorText } from '../core/ai'
 import { readAuto, whenText } from '../core/automail'
 import { devicePhoto, onDevice } from '../core/device'
+import { eventsOf, lastEvent } from '../core/events'
 import { waLink, type Lead } from '../core/lead'
 import { KINDS, fillMail, pickMail, templates, type Channel, type MailKind } from '../core/mail'
 import type { Template } from '../core/profile'
@@ -57,6 +58,7 @@ function Sheet({ lead }: { lead: Lead }) {
   const [why, setWhy] = useState(false)
   const [site, setSite] = useState<{ for: string; url: string; result: 'checking' | 'ok' | 'other' | 'unsure' } | null>(null)
   const typeId = useId()
+  const eventId = useId()
   const photo = usePhoto(d.photo)
   const closeBtn = useRef<HTMLButtonElement>(null)
   const saved = JSON.stringify(lead)
@@ -154,7 +156,16 @@ function Sheet({ lead }: { lead: Lead }) {
       <h3 id="lead-details" className={`${LABEL} lg:col-span-2`}>Details</h3>
       {FIELDS.map(([k, label, type]) => <Field key={k} label={label} type={type ?? 'text'} value={String(d[k] ?? '')} onChange={set(k)} />)}
       <Field className="lg:col-span-2" multiline label="What they work on" value={d.works_on} onChange={set('works_on')} />
-      <label htmlFor={typeId} className="block lg:col-span-2">
+      {(!!profile.events.length || !!d.event) && (
+        <label htmlFor={eventId} className="block">
+          <span className="mb-1.5 block text-sm font-bold text-ink-2">Met at</span>
+          <select id={eventId} value={d.event} onChange={set('event')} className="w-full rounded-xl border border-line bg-surface px-4 py-3 outline-none focus:border-accent">
+            <option value="">No event</option>
+            {[...new Set([d.event, lead.event, ...profile.events.map((e) => e.name)])].filter(Boolean).map((n) => <option key={n} value={n}>{eventsOf(n).join(' and ')}</option>)}
+          </select>
+        </label>
+      )}
+      <label htmlFor={typeId} className={`block ${profile.events.length || d.event ? '' : 'lg:col-span-2'}`}>
         <span className="mb-1.5 block text-sm font-bold text-ink-2">Lead type</span>
         <select id={typeId} value={d.lead_type} onChange={set('lead_type')} className="w-full rounded-xl border border-line bg-surface px-4 py-3 outline-none focus:border-accent">
           {[...new Set([...profile.leadTypes, d.lead_type])].map((t) => <option key={t}>{t}</option>)}
@@ -174,7 +185,7 @@ function Sheet({ lead }: { lead: Lead }) {
           <div className="min-w-0 flex-1">
             <h2 id="lead-title" className="font-display text-2xl font-extrabold leading-tight wrap-break-word md:text-3xl">{d.name || d.company || 'Unread photo'}</h2>
             <p className="text-left text-ink-2">{[d.job_title, d.company].filter(Boolean).join(' at ')}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-3"><TempBadge temp={d.temp} /> <span>{d.lead_type && !unread ? `${d.lead_type}, ` : ''}{ago(d.createdAt)}{d.by ? ` by ${d.by}` : ''}</span></div>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-3"><TempBadge temp={d.temp} /> <span>{d.lead_type && !unread ? `${d.lead_type}, ` : ''}{ago(d.createdAt)}{d.event ? ` at ${lastEvent(d.event)}` : ''}{d.by ? ` by ${d.by}` : ''}</span></div>
           </div>
           <button ref={closeBtn} onClick={close} aria-label="Close" className="grid size-11 shrink-0 place-items-center self-start rounded-xl text-ink-2 hover:bg-sunken"><XIcon size={22} /></button>
         </div>

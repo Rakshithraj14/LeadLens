@@ -21,7 +21,7 @@ Open `http://localhost:5173`. No configuration is needed. Add `/?demo` to try it
 Every step can be skipped, one at a time or all at once with **Skip setup**, and finished later in Settings.
 
 1. **Connect your AI** with a key from any provider.
-2. **Your company.** Type its name and press **Fill in the rest with AI**. Claude, Gemini and OpenRouter search the web for it, if your account allows search (the provider may charge for that). Other providers use what the model already knows, so for a smaller company add its website or a few words about what you sell. Check the result before you continue.
+2. **Your company.** Type its name and press **Fill in the rest with AI**. Claude, Gemini and OpenRouter search the web for it, if your account allows search (the provider may charge for that). Other providers use what the model already knows. When the AI does not know the company, it drafts from the name or from what you typed and says it is a guess; adding your website or a few words about what you sell makes that better. Check the result before you continue.
 3. **What makes a good lead.** The AI suggests criteria for your business, or keep the defaults.
 
 Until you say what you sell and who you want to meet, leads are saved without a score.
@@ -58,6 +58,12 @@ LeadLens itself cannot be opened while offline yet, so open the page before you 
 
 QR codes are read on your device. Contact codes (vCard and MECARD) and LinkedIn, WhatsApp, email and phone links complete or correct what the AI read from the photo. Other codes are passed to the AI as extra text, and their links are never opened.
 
+## Events
+
+LeadLens asks which event you are at when you open **Scan** and none is running today: type its name and its first and last day, or skip. During those days new scans are saved under it without asking again. After the last day it asks for the next one, or you can extend the last. Tap **Change** on the Scan screen to switch, and manage the list in **Settings > General**. The list is saved with your settings, so people sharing a sheet share it.
+
+Each lead remembers its event, follow-ups name it, and Leads can be filtered by it. In a Google Sheet every lead stays in the main tab, and each event also gets its own tab once it has a lead. An event tab is a formula that follows the main tab, so change leads in the app or in the main tab. Someone met at two events is one lead and shows in both tabs. A **Sheet link** set up before events needs the new script once for the tabs: **Settings > General** shows the steps.
+
 ## Follow-up messages
 
 Open a lead and tap **Email** or **WhatsApp**. LeadLens drafts the message for that kind of lead: **Hot** (75 or more) asks for a meeting, **Warm** (50 to 74) offers more information or a call, and **Cold** (under 50, or no score) is a plain thank-you. Edit them in **Settings > Messages**. You can have the AI personalise a draft from your notes.
@@ -66,7 +72,7 @@ By default LeadLens does not send anything. It opens the draft in Gmail, your ma
 
 ### Automatic emails
 
-In **Settings > Messages**, switch on **Send emails automatically** and sign in with Google if you have not yet. LeadLens shows the hot, warm and cold emails one after the other; check them once and press **Start sending**. From your next scan on, each new lead's email goes out by itself 10, 15 or 30 minutes after the scan (10 by default). Until then the lead shows when it will go and a **Don't send** button. You can send to everyone with an email, or only to hot leads.
+In **Settings > Messages**, switch on **Send emails automatically** and sign in with Google if you have not yet. LeadLens shows the hot, warm and cold emails one after the other; check them once and press **Start sending**. From your next scan on, each new lead's email goes out by itself after the wait you set, from 1 minute to 24 hours after the scan (10 minutes by default). Until then the lead shows when it will go and a **Don't send** button. You can send to everyone with an email, or only to hot leads.
 
 If you correct a lead's name, email or score before its email goes, the email is written again to match.
 

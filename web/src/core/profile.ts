@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LeadEvent } from './events'
 
 /** One scoring criterion. `guide` holds the bands the model scores against. */
 export const Criterion = z.object({
@@ -77,7 +78,8 @@ export const Profile = z
     website: z.string().default(''),
     offer: z.string(), // what the company sells or does
     idealCustomer: z.string(),
-    event: z.string().default(''), // optional: where leads are being met, e.g. "GITEX 2026, Dubai"
+    events: z.array(LeadEvent).default([]), // newest last
+    event: z.string().default(''), // where the lead at hand was met. Saved profiles only have it from before `events`
     leadTypes: z.array(z.string().min(1)).min(1),
     criteria: z.array(Criterion).min(1),
     regions: z.array(Region).default([]),

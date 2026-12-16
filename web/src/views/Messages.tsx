@@ -37,7 +37,7 @@ function Wait({ value, set }: { value: number; set: (n: number) => void }) {
 }
 
 /** Steps to let the sheet's own script send. Done once, on a computer. */
-function ScriptSteps({ old }: { old: boolean }) {
+export function ScriptSteps({ old, why }: { old: boolean; why?: string }) {
   const { store, choice, connect } = useApp()
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
@@ -47,7 +47,7 @@ function ScriptSteps({ old }: { old: boolean }) {
   }
   return (
     <div className="grid gap-3 rounded-xl border border-line bg-surface p-4">
-      <p className="text-ink-2">{old ? 'Your sheet’s script is from before automatic emails. Update it once, on a computer:' : 'Your sheet’s script is not allowed to send email yet. On a computer:'}</p>
+      <p className="text-ink-2">{why ?? (old ? 'Your sheet’s script is from before automatic emails. Update it once, on a computer:' : 'Your sheet’s script is not allowed to send email yet. On a computer:')}</p>
       <ol className="prose-text grid list-decimal gap-3 pl-6 text-ink-2 marker:font-bold marker:text-ink">
         {old && <li><span className="mb-2 block">Copy the new script. It keeps your sheet's key, so the link stays the same.</span>{store instanceof LinkStore && <Copy text={store.script} label="Copy the new script" />}</li>}
         {old && <li>Open the sheet, choose <b className="text-ink">Extensions</b>, then <b className="text-ink">Apps Script</b>. Replace everything with the new script and save.</li>}
@@ -66,7 +66,7 @@ function ScriptSteps({ old }: { old: boolean }) {
  * `turnOn` saves all settings with automatic emails on; `dirty` means there are unsaved changes, which signing in would lose.
  */
 export function Messages({ m, set, dirty, turnOn, toGoogle }: { m: MailSettings; set: (m: MailSettings) => void; dirty: boolean; turnOn: () => Promise<boolean>; toGoogle: () => void }) {
-  const { sender, demo, user, me, profile, choice, connect, allowSending } = useApp()
+  const { sender, demo, user, me, profile, choice, connect, allowSending, event } = useApp()
   const [kind, setKind] = useState<MailKind>('strong')
   const [chat, setChat] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -81,7 +81,7 @@ export function Messages({ m, set, dirty, turnOn, toGoogle }: { m: MailSettings;
     const next = { ...t, [kind]: { ...t[kind], ...patch } }
     set(chat ? { ...m, chat: next } : { ...m, strong: next.strong, warm: next.warm, thanks: next.thanks })
   }
-  const shown = fillMail(t[kind], SAMPLE, profile, me)
+  const shown = fillMail(t[kind], { ...SAMPLE, event: event?.name ?? profile.events.at(-1)?.name ?? '' }, profile, me)
   const at = KINDS.find((k) => k.kind === kind)!
   const next = a.who === 'all' ? KINDS[KINDS.indexOf(at) + 1] : undefined
   const needsGoogle = !demo && sender === 'none'

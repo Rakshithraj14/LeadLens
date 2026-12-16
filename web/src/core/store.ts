@@ -1,4 +1,5 @@
 import { canSend, gfetch } from './google'
+import { eventsOf, tabTitle, viewFormula } from './events'
 import { breakdown, emptyLead, isDuplicate, merge, waLink, type Lead } from './lead'
 import { Profile } from './profile'
 
@@ -15,7 +16,7 @@ const DRIVE = 'https://www.googleapis.com/drive/v3/files'
 
 type Col = [keyof Lead | 'whatsapp' | 'breakdown', string]
 export const COLUMNS: Col[] = [
-  ['id', 'Lead ID'], ['createdAt', 'Scanned at'], ['by', 'Scanned by'], ['name', 'Name'], ['job_title', 'Job title'],
+  ['id', 'Lead ID'], ['createdAt', 'Scanned at'], ['by', 'Scanned by'], ['event', 'Event'], ['name', 'Name'], ['job_title', 'Job title'],
   ['company', 'Company'], ['phone', 'Phone'], ['email', 'Email'], ['website', 'Website'], ['linkedin', 'LinkedIn'],
   ['city_country', 'City / Country'], ['industry', 'Industry'], ['company_size', 'Company size'], ['works_on', 'What they work on'],
   ['lead_type', 'Lead type'], ['fit', 'Fit %'], ['temp', 'Temperature'], ['why', 'Why this score'], ['pitch', 'Pitch / next step'],
@@ -59,7 +60,7 @@ export function fromRow(r: unknown[], header: string[]): Lead {
   return l as unknown as Lead
 }
 
-interface Sheet { id: string; leadsTab: number; header: string[] }
+interface Sheet { id: string; leadsTab: number; header: string[]; tabs: Set<string> }
 export interface Row { row: number; lead: Lead } // row is 1-based
 
 /** What the app needs from storage. */
@@ -68,6 +69,8 @@ export interface LeadStore {
   readonly url: string
   open(): Promise<void>
   saveProfile(p: Profile): Promise<void>
+  /** The settings as saved now: a teammate may have changed them since this store opened. */
+  readProfile(): Promise<Profile | null>
   list(): Promise<Lead[]>
   saveScan(scanId: string, leads: Lead[]): Promise<{ leads: Lead[]; repeated: boolean }>
   saveLead(l: Lead): Promise<Lead>
@@ -95,6 +98,7 @@ export abstract class RowStore implements LeadStore {
   abstract readonly url: string
   abstract open(): Promise<void>
   abstract saveProfile(p: Profile): Promise<void>
+  abstract readProfile(): Promise<Profile | null>
   abstract savePhoto(scanId: string, blob: Blob): Promise<string>
   protected abstract rows(): Promise<Row[]>
   protected abstract append(leads: Lead[]): Promise<void>
@@ -229,10 +233,33 @@ export class GoogleStore extends RowStore {
       header = [...header, ...missing]
       await this.put(id, 'Leads!A1', [header])
     }
-    this.sheet = { id, leadsTab: leads.properties.sheetId, header }
+    this.sheet = { id, leadsTab: leads.properties.sheetId, header, tabs: new Set(meta.sheets.map((s: any) => String(s.properties.title).toLowerCase())) }
     this.folderId = (await findFile(FOLDER_NAME, 'application/vnd.google-apps.folder')) ?? (await createFolder(FOLDER_NAME))
-    const s = await (await gfetch(`${SHEETS}/${id}/values/Settings!A2`)).json()
-    this.profile = parseProfile(s.values?.[0]?.[0])
+    this.profile = await this.readProfile()
+  }
+
+  async readProfile() {
+    const s = await (await gfetch(`${SHEETS}/${this.s.id}/values/Settings!A2`)).json()
+    return parseProfile(s.values?.[0]?.[0])
+  }
+
+  /** Give each event on these leads its own tab. The leads are saved already, so a problem here waits for the next save. */
+  private async addTabs(leads: Lead[]) {
+    for (const name of new Set(leads.flatMap((l) => eventsOf(l.event)))) {
+      const title = tabTitle(name)
+      const { header, tabs } = this.s
+      if (tabs.has(title.toLowerCase())) continue // made before, or a tab of the user's own, which is left alone
+      const sheetId = Math.floor(Math.random() * 2 ** 31)
+      try {
+        await gfetch(`${SHEETS}/${this.s.id}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: [
+          { addSheet: { properties: { sheetId, title, gridProperties: { frozenRowCount: 1, rowCount: 5000, columnCount: header.length } } } },
+          { updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, fields: 'userEnteredValue', rows: [{ values: [{ userEnteredValue: { formulaValue: viewFormula(name, header) } }] }] } },
+          // Typing in this tab would break the formula, so Sheets warns first.
+          { addProtectedRange: { protectedRange: { range: { sheetId }, warningOnly: true, description: 'Filled in from the Leads tab. Change leads there or in LeadLens.' } } },
+        ] }) })
+        tabs.add(title.toLowerCase())
+      } catch { /* tried again with the next lead */ }
+    }
   }
 
   private async createSheet(): Promise<string> {
@@ -275,10 +302,12 @@ export class GoogleStore extends RowStore {
   protected async append(leads: Lead[]) {
     const values = leads.map((l) => toRow(l, this.s.header, this.profile))
     await gfetch(`${SHEETS}/${this.s.id}/values/Leads!A1:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { method: 'POST', body: JSON.stringify({ values }) })
+    await this.addTabs(leads)
   }
 
   protected async write({ row }: Row, l: Lead) {
     await this.put(this.s.id, `Leads!A${row}`, [toRow(l, this.s.header, this.profile)])
+    await this.addTabs([l])
   }
 
   protected async remove({ row }: Row) {

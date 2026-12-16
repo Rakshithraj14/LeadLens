@@ -1,4 +1,5 @@
 import { queueFor } from './automail'
+import { dayOf } from './events'
 import { emptyLead, tempOf, type Lead } from './lead'
 import { DEFAULT_LEAD_TYPES, Profile, type Criterion } from './profile'
 import type { ScanInput } from './pipeline'
@@ -15,12 +16,15 @@ const criteria: Criterion[] = [
   { key: 'strategic', label: 'Strategic fit', max: 5, guide: '5 strong; 2-3 some; 0 none.' },
 ]
 
+const EVENT = 'Data Summit, Dubai'
+const DAY = 86_400_000
+
 const BASE = Profile.parse({
   company: 'Fernhill Analytics',
   website: 'fernhill.example',
   offer: 'A managed data platform that turns messy operational data into dashboards and forecasts in weeks, not quarters.',
   idealCustomer: 'Mid-size and enterprise companies with growing data teams: logistics, retail chains, telecom, fintech.',
-  event: 'Data Summit 2026, Dubai',
+  events: [{ name: EVENT, start: dayOf(Date.now() - DAY), end: dayOf(Date.now() + DAY) }],
   leadTypes: DEFAULT_LEAD_TYPES,
   criteria,
   regions: [
@@ -34,7 +38,7 @@ export const DEMO_PROFILE: Profile = { ...BASE, mail: { ...BASE.mail, auto: { ..
 const min = 60_000
 function sample(over: Partial<Lead>, scores: Record<string, number>, ago: number): Lead {
   const fit = Object.values(scores).reduce((a, b) => a + b, 0)
-  return emptyLead({ ...over, scores, fit, temp: tempOf(fit), createdAt: Date.now() - ago * min, by: 'You', confidence: 'high' })
+  return emptyLead({ ...over, event: EVENT, scores, fit, temp: tempOf(fit), createdAt: Date.now() - ago * min, by: 'You', confidence: 'high' })
 }
 
 const SAMPLES: Lead[] = [
@@ -60,9 +64,9 @@ const SAMPLES: Lead[] = [
     city_country: 'Berlin, Germany', industry: 'Events', company_size: '10-50', lead_type: 'Not relevant',
     works_on: 'Plans corporate events and exhibition stands.', why: 'Event agency with no data platform need.', pitch: '', source: 'card' },
   { need: 2, buying_power: 6, size_stage: 4, partner: 3, region: 2, strategic: 0 }, 95),
-  emptyLead({ name: 'Arjun Pillai', company: 'Tidewater Retail', job_title: 'IT Manager', city_country: 'Sharjah, UAE', temp: 'Unscored',
+  emptyLead({ event: EVENT, name: 'Arjun Pillai', company: 'Tidewater Retail', job_title: 'IT Manager', city_country: 'Sharjah, UAE', temp: 'Unscored',
     why: 'Score not available yet. Open the lead and tap Re-score.', createdAt: Date.now() - 120 * min, by: 'You', source: 'card' }),
-  emptyLead({ temp: 'Needs review', why: 'No contact details found in this photo. Open the photo and type the details.', createdAt: Date.now() - 150 * min, by: 'You', source: 'sign' }),
+  emptyLead({ event: EVENT, temp: 'Needs review', why: 'No contact details found in this photo. Open the photo and type the details.', createdAt: Date.now() - 150 * min, by: 'You', source: 'sign' }),
 ]
 
 // One follow-up email still waiting to go, so the demo shows what automatic emails look like. The demo never sends it.
@@ -74,6 +78,7 @@ export class DemoStore extends RowStore {
   constructor() { super(); this.profile = DEMO_PROFILE }
   async open() {}
   async saveProfile(p: Profile) { this.profile = p }
+  async readProfile() { return this.profile }
   async savePhoto(_id: string, blob: Blob) { return URL.createObjectURL(blob) }
   protected async rows() { return this.leads.map((lead, row) => ({ row, lead })) }
   protected async append(leads: Lead[]) { this.leads.push(...leads) }

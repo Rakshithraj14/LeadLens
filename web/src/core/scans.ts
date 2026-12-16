@@ -14,7 +14,7 @@ import * as queue from './queue'
 import { canQueue, type LeadStore } from './store'
 
 export interface Env {
-  store: LeadStore; google: boolean; demo: boolean; by: string; profile: Profile; ai: AiSettings
+  store: LeadStore; google: boolean; demo: boolean; by: string; profile: Profile; ai: AiSettings; event: string
   setAi(a: AiSettings): void; refresh(): Promise<void>; openLead(id: string): void
 }
 
@@ -71,9 +71,9 @@ export function createScans(env: { current: Env }, setJobs: Dispatch<SetStateAct
     }
   }
 
-  async function take(id: string, file: File, by: string, at: number) {
+  async function take(id: string, file: File, by: string, at: number, event: string) {
     try {
-      const rec: queue.Queued = { id, blob: await preparePhoto(file), source: 'photo', by, at }
+      const rec: queue.Queued = { id, blob: await preparePhoto(file), source: 'photo', by, at, event }
       await keep(rec)
       if (!env.current.demo) await keep({ ...rec, qr: await readQr(file) }) // the full-size photo reads small codes best
       enqueue(id)
@@ -83,7 +83,8 @@ export function createScans(env: { current: Env }, setJobs: Dispatch<SetStateAct
   }
 
   async function read(rec: queue.Queued): Promise<Lead[]> {
-    const { profile, ai } = env.current
+    const { ai } = env.current
+    const profile = { ...env.current.profile, event: rec.event ?? '' }
     const input = { id: rec.id, by: rec.by, at: rec.at, source: rec.source, photo: '', qr: rec.qr ?? (await readQr(rec.blob)) }
     const scoring = () => update(rec.id, { status: 'scoring' })
     const fromText = async () => readAndScore(profile, ai, { ...input, ocr: (await readText(rec.blob)) || '(no text found)' }, undefined, scoring)
@@ -126,7 +127,7 @@ export function createScans(env: { current: Env }, setJobs: Dispatch<SetStateAct
       // The follow-up email is written now and goes out by itself later, unless the user stops it. Repeat scans of someone keep their first one.
       const me = rec.by === 'You' ? '' : rec.by
       const mail = !demo && canQueue(store.sender())
-      const saved = await store.saveScan(id, leads.map((l) => ({ ...l, photo, auto_mail: mail ? queueFor(l, env.current.profile, me) : '' })))
+      const saved = await store.saveScan(id, leads.map((x) => ({ ...x, photo, event: rec.event ?? '' })).map((l) => ({ ...l, auto_mail: mail ? queueFor(l, env.current.profile, me) : '' })))
       if (!demo && !loose.has(id)) await queue.remove(id)
       recs.delete(id); loose.delete(id)
       update(id, { status: 'done', leads: saved.leads, loose: false })
@@ -141,9 +142,9 @@ export function createScans(env: { current: Env }, setJobs: Dispatch<SetStateAct
 
   return {
     scan(file: File) {
-      const id = newId(), at = Date.now(), by = env.current.by
+      const id = newId(), at = Date.now(), { by, event } = env.current
       add({ id, source: 'photo', status: 'saving', thumb: URL.createObjectURL(file), startedAt: at })
-      intake = intake.then(() => take(id, file, by, at))
+      intake = intake.then(() => take(id, file, by, at, event))
     },
     retry: (id: string) => enqueue(id),
     typeIn: (id: string) => enqueue(id, true),

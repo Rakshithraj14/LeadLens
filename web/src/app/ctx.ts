@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { AiSettings } from '../core/ai'
+import type { LeadEvent, Pick as EventPick } from '../core/events'
 import type { Lead, Source } from '../core/lead'
 import { readInvite } from '../core/link'
 import type { Channel } from '../core/mail'
@@ -24,7 +25,18 @@ export interface App {
   user: User
   store: LeadStore
   profile: Profile
+  /** Save everything but the events, which have their own way in. */
   saveProfile(p: Profile): Promise<void>
+  /** Change the events as they are saved now, so a teammate's new event is kept. */
+  saveEvents(fn: (events: LeadEvent[]) => LeadEvent[]): Promise<void>
+  /** The event new scans belong to. */
+  event: LeadEvent | undefined
+  /** Scan asks for the event first: 'open' when none is known, 'change' when the user wants another. */
+  asking: '' | 'open' | 'change'
+  changeEvent(): void
+  stopAsking(): void
+  /** Use this event on this device, or none today with ''. */
+  pickEvent(name: string): void
   ai: AiSettings
   setAi(a: AiSettings): void
   leads: Lead[]
@@ -81,6 +93,14 @@ export function storeAi(a: AiSettings) {
 const NAME = 'leadlens.name'
 export const savedName = () => { try { return localStorage.getItem(NAME) ?? '' } catch { return '' } }
 export const saveName = (n: string) => { try { localStorage.setItem(NAME, n.trim()) } catch { /* ignore */ } }
+
+const PICK = 'leadlens.event'
+export function loadPick(): EventPick | null {
+  try { const p = JSON.parse(localStorage.getItem(PICK) ?? 'null'); return typeof p?.name === 'string' && typeof p.day === 'string' ? p : null } catch { return null }
+}
+export function savePick(p: EventPick | null) {
+  try { if (p) localStorage.setItem(PICK, JSON.stringify(p)); else localStorage.removeItem(PICK) } catch { /* kept for this session only */ }
+}
 
 /** Dark is the default, to match the logo. index.html applies the saved theme before first paint. */
 export type Theme = 'system' | 'light' | 'dark'

@@ -10,10 +10,10 @@ import { Button, Field, Notice } from '../ui/kit'
 
 /* ---------------------------------------------------------------- company */
 
-export interface CompanyDraft { company: string; website: string; offer: string; idealCustomer: string; event: string; primary: string; secondary: string }
+export interface CompanyDraft { company: string; website: string; offer: string; idealCustomer: string; primary: string; secondary: string }
 
 export const companyDraft = (p: Profile | null): CompanyDraft => ({
-  company: p?.company ?? '', website: p?.website ?? '', offer: p?.offer ?? '', idealCustomer: p?.idealCustomer ?? '', event: p?.event ?? '',
+  company: p?.company ?? '', website: p?.website ?? '', offer: p?.offer ?? '', idealCustomer: p?.idealCustomer ?? '',
   primary: p?.regions[0]?.places.join(', ') ?? '', secondary: p?.regions[1]?.places.join(', ') ?? '',
 })
 
@@ -60,7 +60,6 @@ export function CompanyForm({ d, set, ai }: { d: CompanyDraft; set: (d: CompanyD
         placeholder="Managed GPU compute for AI training and inference, cheaper than the big clouds." {...f('offer')} />
       <Field multiline label="Who you want to meet"
         placeholder="AI startups, telecom and fintech teams, research labs that run large models." {...f('idealCustomer')} />
-      <Field label="Where you are meeting people" hint="Optional. Helps with local phone numbers." placeholder="GITEX 2026, Dubai" {...f('event')} />
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Main target regions" hint="Countries, cities or phone codes." placeholder="UAE, Dubai, +971" {...f('primary')} />
         <Field label="Secondary regions" hint="Optional. Scored a little lower." placeholder="Saudi Arabia, India, +966, +91" {...f('secondary')} />
@@ -250,7 +249,7 @@ export function buildProfile(d: CompanyDraft, criteria: Criterion[], leadTypes: 
   const m = mailError(mail)
   if (m) return { error: m }
   const r = Profile.safeParse({
-    company: d.company.trim(), website: d.website.trim(), offer: d.offer.trim(), idealCustomer: d.idealCustomer.trim(), event: d.event.trim(),
+    company: d.company.trim(), website: d.website.trim(), offer: d.offer.trim(), idealCustomer: d.idealCustomer.trim(),
     leadTypes: [...new Set(leadTypes)], criteria, regions: regionsFrom(d, criteria), mail,
   })
   return r.success ? { profile: r.data } : { error: r.error.issues[0]?.message ?? 'Check the settings.' }

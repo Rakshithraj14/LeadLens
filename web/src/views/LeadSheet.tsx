@@ -1,6 +1,6 @@
 import { ArrowClockwiseIcon, ArrowSquareOutIcon, CaretDownIcon, EnvelopeSimpleIcon, GlobeIcon, LinkedinLogoIcon, PhoneIcon, TrashIcon, WhatsappLogoIcon, XIcon } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useApp } from '../app/ctx'
 import { aiErrorText } from '../core/ai'
 import { readAuto, whenText } from '../core/automail'
@@ -12,6 +12,7 @@ import type { Template } from '../core/profile'
 import { findSite, searchUrl, siteUrl } from '../core/site'
 import { fmtDate } from '../core/store'
 import { Button, Field, FitRing, Notice, TEMP_VAR, TempBadge, ago, since } from '../ui/kit'
+import { useClose } from '../ui/useClose'
 import { MailDraft } from './MailDraft'
 
 function Action({ href: h = '', onClick, icon, label }: { href?: string; onClick?: () => void; icon: ReactNode; label: string }) {
@@ -93,12 +94,7 @@ function Sheet({ lead }: { lead: Lead }) {
     catch (e) { setMsg({ tone: 'error', text: `The contact date was not saved. ${e instanceof Error ? e.message : 'Try again.'}` }) }
     finally { setBusy('') }
   }
-  const onEscape = useEffectEvent((e: KeyboardEvent) => { if (e.key === 'Escape') close() })
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => onEscape(e)
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [])
+  useClose(true, close)
 
   const set = (k: keyof Lead) => (e: { target: { value: string } }) => { setAsk(''); setD({ ...d, [k]: e.target.value }) }
 
@@ -190,7 +186,7 @@ function Sheet({ lead }: { lead: Lead }) {
           <button ref={closeBtn} onClick={close} aria-label="Close" className="grid size-11 shrink-0 place-items-center self-start rounded-xl text-ink-2 hover:bg-sunken"><XIcon size={22} /></button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[5fr_6fr] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain md:grid md:grid-cols-[5fr_6fr] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
           <div className={`grid content-start gap-6 p-5 ${writing ? 'max-md:hidden' : ''} md:overflow-y-auto md:border-r md:border-line md:p-8`}>
             {unread && picture}
             <div className="flex flex-wrap gap-2 empty:hidden">

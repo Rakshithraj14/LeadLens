@@ -6,6 +6,7 @@ import { mailError } from '../core/mail'
 import { isDescribed } from '../core/profile'
 import { GoogleStore, toCsv } from '../core/store'
 import { Button, Notice, Panel, PanelBody, Row, Segmented } from '../ui/kit'
+import { useClose } from '../ui/useClose'
 import { AiForm, CompanyForm, CriteriaEditor, NO_COMPANY, buildProfile, companyDraft } from './forms'
 import { MyCard } from './Card'
 import { EventList } from './Events'
@@ -109,7 +110,7 @@ function Account() {
 }
 
 export function SettingsView() {
-  const { profile, saveProfile, ai, setAi, demo, section, openSettings } = useApp()
+  const { profile, saveProfile, ai, setAi, demo, section, openSettings, tab } = useApp()
   const states = useStates()
   const at = section ?? 'company'
   const [toGoogle, setToGoogle] = useState(false) // sent here to sign in
@@ -127,6 +128,14 @@ export function SettingsView() {
   const item = ITEMS.find((s) => s.id === at)!
   const show = (s: Section | null) => { openSettings(s); setMsg(null); setToGoogle(false) }
 
+  useClose(tab === 'settings' && !!section && matchMedia('(max-width: 767px)').matches, () => show(null)) // back to the menu on a phone
+  useEffect(() => {
+    if (!dirty) return
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [dirty])
+
   async function save(startSending = false) {
     setMsg(null)
     const r = buildProfile(draft, criteria, types, startSending ? { ...mail, auto: { ...mail.auto, on: true } } : mail)
@@ -142,7 +151,7 @@ export function SettingsView() {
   }
 
   return (
-    <div className="md:grid md:grid-cols-[15rem_minmax(0,1fr)] md:gap-10 lg:grid-cols-[17rem_minmax(0,44rem)] lg:gap-14">
+    <div className="md:grid md:grid-cols-[15rem_minmax(0,1fr)] md:gap-10 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-14">
       <div className={section ? 'max-md:hidden' : ''}>
         <div className="md:sticky md:top-26">
           <h1 className="font-display text-3xl font-extrabold tracking-[-0.02em]">Settings</h1>

@@ -176,6 +176,8 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
   const [jobs, setJobs] = useState<Job[]>([])
   const [open, setOpen] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>(invite.link ? 'settings' : 'scan')
+  const [visited, setVisited] = useState(false) // Settings has been opened
+  if (tab === 'settings' && !visited) setVisited(true)
   const [section, setSection] = useState<Section | null>(invite.link ? 'storage' : null)
 
   const [listError, setListError] = useState('')
@@ -316,7 +318,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
   return (
     <AppCtx.Provider value={app}>
       <div id="shell" className="min-h-dvh">
-        <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur">
+        <header className="sticky top-0 z-30 border-b border-line bg-bg">
           <div className="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto] items-center gap-4 px-4 md:grid-cols-[1fr_auto_1fr] md:px-8">
             <Logo />
             <nav aria-label="Main" className="hidden gap-1 md:flex">
@@ -330,7 +332,7 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
                 </button>
               ))}
             </nav>
-            <div className="justify-self-end text-sm font-bold text-ink-2">
+            <div className="-mr-3 justify-self-end text-sm font-bold text-ink-2">
               {store.url
                 ? <a href={store.url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center gap-2 rounded-xl px-3 hover:bg-sunken hover:text-ink"><TableIcon size={20} /> Open sheet</a>
                 : demo
@@ -341,12 +343,16 @@ function Ready({ store, profile, setProfile, ai, setAi, user, rename, demo, leav
         </header>
 
         <main className="mx-auto max-w-6xl px-4 pb-32 pt-6 md:px-8 md:pb-16 md:pt-10">
+          {/* As wide as the page below it. */}
+          <div className={tab === 'leads' ? 'mx-auto max-w-3xl' : ''}>
           {demo && <p className="mb-5 text-sm text-ink-3">Demo: scans return made-up results and nothing is saved.</p>}
           {expired && <div className="mb-5"><Notice action={<button className="shrink-0 font-bold text-ink underline underline-offset-4" onClick={() => void renew()}>Continue with Google</button>}>{renewError || 'Your Google access ran out.'}</Notice></div>}
           {listError && !expired && <div className="mb-5"><Notice tone="error" action={<button className="font-bold underline underline-offset-4" onClick={() => void refresh()}>Try again</button>}>{listError}</Notice></div>}
+          </div>
           {tab === 'scan' && (asking ? <EventAsk key={asking} /> : <ScanView />)}
           {tab === 'leads' && <LeadsView />}
-          {tab === 'settings' && <SettingsView />}
+          {/* Stays open behind the other tabs, so changes that are not saved yet are still there on return. */}
+          {(tab === 'settings' || visited) && <div hidden={tab !== 'settings'}><SettingsView /></div>}
         </main>
 
         <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">

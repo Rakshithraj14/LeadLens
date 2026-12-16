@@ -62,7 +62,7 @@ QR codes are read on your device. Contact codes (vCard and MECARD) and LinkedIn,
 
 LeadLens asks which event you are at when you open **Scan** and none is running today: type its name and its first and last day, or skip. During those days new scans are saved under it without asking again. After the last day it asks for the next one, or you can extend the last. Tap **Change** on the Scan screen to switch, and manage the list in **Settings > Events**. The list is saved with your settings, so people sharing a sheet share it.
 
-Each lead remembers its event, follow-ups name it, and Leads can be filtered by it. In a Google Sheet every lead stays in the main tab, and each event also gets its own tab once it has a lead. An event tab is a formula that follows the main tab, so change leads in the app or in the main tab. Someone met at two events is one lead and shows in both tabs. A **Sheet link** set up before events needs the new script once for the tabs: **Settings > Events** shows the steps.
+Each lead remembers its event, follow-ups name it, and **Filters** on the Leads page can narrow the list to it, or by date, name, company, email, job title, place, who scanned it, or whether they were contacted. In a Google Sheet every lead stays in the main tab, and each event also gets its own tab once it has a lead. An event tab is a formula that follows the main tab, so change leads in the app or in the main tab. Someone met at two events is one lead and shows in both tabs. A **Sheet link** set up before events needs the new script once for the tabs: **Settings > Events** shows the steps.
 
 ## Follow-up messages
 

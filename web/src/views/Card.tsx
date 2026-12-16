@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { encode } from 'uqr'
 import { useApp } from '../app/ctx'
-import { DARK, linkedinUrl, loadCard, paint, site, storeCard, websiteUrl, Card as CardData } from '../core/card'
+import { DARK, NEUTRAL, linkedinUrl, loadCard, paint, site, storeCard, websiteUrl, Card as CardData } from '../core/card'
 import { fetchBrand, openLogo } from '../lib/brand'
 import { Button, Field, Notice, Panel, PanelBody, Row } from '../ui/kit'
 
@@ -57,7 +57,7 @@ export function VisitingCard({ c }: { c: CardData }) {
           {(c.title.trim() || c.company.trim()) && (
             <p className="mt-1.5 font-medium leading-snug wrap-anywhere" style={{ textAlign: 'left' }}>{c.title}{c.title.trim() && c.company.trim() && <br />}<b>{c.company}</b></p>
           )}
-          {first && <p aria-hidden className="mt-6 font-mono text-sm font-bold wrap-anywhere" style={{ textAlign: 'left' }}>$ {host || 'card'} --connect {first}_</p>}
+          {first && <p aria-hidden className="mt-6 font-mono text-sm font-bold wrap-anywhere" style={{ textAlign: 'left' }}>$ {host || 'card'} <span className="whitespace-nowrap">--connect</span> {first}_</p>}
           <dl className="mb-6 mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5">
             {rows.map(([k, v]) => (
               <div key={k} className="contents">
@@ -111,7 +111,7 @@ export function MyCard() {
   async function pickLogo(f?: File) {
     if (!f) return
     setNote('')
-    try { const { color, ...logo } = await openLogo(f); set({ ...logo, ...(color && { color }) }) }
+    try { const { color, ...logo } = await openLogo(f); set({ ...logo, color: color ?? NEUTRAL }) }
     catch (e) { setError(e instanceof Error ? e.message : 'That file could not be opened.') }
   }
   /** Get the logo and colour from the company website. On its own (`asked` false) it never replaces what the user chose. */
@@ -125,7 +125,7 @@ export function MyCard() {
       if (websiteUrl(now.website) !== web || (!asked && now.logo)) return
       if (found) {
         const { color, ...logo } = found
-        set({ ...logo, lookedUp: web, ...(color && (asked || now.color === CardData.parse({}).color) && { color }) })
+        set({ ...logo, lookedUp: web, ...((asked || now.color === CardData.parse({}).color) && { color: color ?? NEUTRAL }) })
       } else {
         if (navigator.onLine !== false) set({ lookedUp: web })
         setNote(`No sharp logo found on ${site(web)}. Add it from a file.`)

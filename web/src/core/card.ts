@@ -89,7 +89,10 @@ export function pickIcons(links: { rel: string; href: string; sizes: string; typ
     .flatMap((l) => { try { const u = new URL(l.href, page); return /^(https|data):$/.test(u.protocol) ? [u.href] : [] } catch { return [] } })
 }
 
-/** The main colour of a logo and a plate it shows up on, from its pixels (RGBA). */
+/** For logos without one main colour: black and white ones, and ones with several. */
+export const NEUTRAL = '#2a313c'
+
+/** The main colour of a logo, or null when none leads, and a plate it shows up on, from its pixels (RGBA). */
 export function readLogo(px: ArrayLike<number>, width: number): { color: string | null; plate: string } {
   const bins = new Map<number, number[]>()
   let light = 0, seen = 0
@@ -104,11 +107,15 @@ export function readLogo(px: ArrayLike<number>, width: number): { color: string 
     bins.set(k, [b[0] + c[0], b[1] + c[1], b[2] + c[2], b[3] + 1])
   }
   const top = [...bins.values()].sort((a, b) => b[3] - a[3])[0]
+  // A gradient runs into the hues beside it, so those count with it. Less than half of the colour is not a lead.
+  const at = [...bins].find(([, b]) => b === top)?.[0] ?? 0
+  const near = [-1, 0, 1].reduce((n, d) => n + (bins.get((at + d + 24) % 24)?.[3] ?? 0), 0)
+  const coloured = [...bins.values()].reduce((n, b) => n + b[3], 0)
   const last = px.length - 4
   const corners = [0, (width - 1) * 4, last - (width - 1) * 4, last]
   const solid = corners.every((i) => px[i + 3] > 250)
   return {
-    color: top && top[3] > seen * 0.01 ? hex(top.slice(0, 3).map((v) => v / top[3])) : null,
+    color: top && top[3] > seen * 0.01 && near > coloured / 2 ? hex(top.slice(0, 3).map((v) => v / top[3])) : null,
     plate: solid ? '' : seen && light / seen < 0.4 ? '#ffffff' : DARK,
   }
 }

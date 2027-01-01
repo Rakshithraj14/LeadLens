@@ -1,31 +1,20 @@
-import { BookOpenIcon, ClockIcon, CameraIcon, IdentificationBadgeIcon, IdentificationCardIcon, ImagesIcon, StorefrontIcon, WarningIcon } from '@phosphor-icons/react'
+import { ClockIcon, EnvelopeSimpleIcon, CameraIcon, ImagesIcon, WarningIcon } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import { isActive, useApp, type Job, type JobStatus } from '../app/ctx'
-import { presetOf } from '../core/ai'
-import type { Lead, Source } from '../core/lead'
-import { Button, Corners, FitRing, Notice, Segmented, TempBadge } from '../ui/kit'
-
-const SOURCES: { value: Source; label: string; icon: React.ReactNode }[] = [
-  { value: 'card', label: 'Card', icon: <IdentificationCardIcon size={18} /> },
-  { value: 'badge', label: 'Badge', icon: <IdentificationBadgeIcon size={18} /> },
-  { value: 'brochure', label: 'Brochure', icon: <BookOpenIcon size={18} /> },
-  { value: 'sign', label: 'Sign', icon: <StorefrontIcon size={18} /> },
-]
+import { readAuto, whenText } from '../core/automail'
+import { aiReady, presetOf } from '../core/ai'
+import { isDescribed } from '../core/profile'
+import type { Lead } from '../core/lead'
+import { Button, Corners, FitRing, Notice, TempBadge } from '../ui/kit'
 
 export const STATUS: Record<JobStatus, string> = {
   queued: 'Next in line', waiting: 'Saved on this device', saving: 'Saving the photo', reading: 'Reading the details', scoring: 'Scoring the fit', filing: 'Saving the lead', done: 'Saved', failed: 'Not sent yet',
 }
 
-const HINT: Record<Source, string> = {
-  card: 'Fill the frame with the card. Tilted is fine, glare is not.',
-  badge: 'Get the name and the QR code in the frame.',
-  brochure: 'Capture the page with the company name and contacts.',
-  sign: 'Capture the company name and any contact details.',
-  manual: '',
-}
-
 export function LeadResult({ lead, onOpen }: { lead: Lead; onOpen: () => void }) {
+  const { profile } = useApp()
+  const auto = profile.mail.auto.on && !lead.emailed ? readAuto(lead.auto_mail) : null
   return (
     <motion.button layoutId={'lead-' + lead.id} data-lead={lead.id} onClick={onOpen}
       className="flex w-full items-start gap-4 rounded-2xl bg-surface p-4 text-left text-ink shadow-lg ring-1 ring-line">
@@ -37,12 +26,13 @@ export function LeadResult({ lead, onOpen }: { lead: Lead; onOpen: () => void })
         </span>
         <span className="block truncate text-sm text-ink-2">{[lead.job_title, lead.company].filter(Boolean).join(' at ')}</span>
         {lead.why && <span className="prose-text mt-2 line-clamp-2 block text-sm text-ink-2">{lead.why}</span>}
+        {auto && !auto.error && <span className="mt-2 flex items-center gap-1.5 text-sm font-bold text-ink-2"><EnvelopeSimpleIcon size={16} aria-hidden /> Email goes out {whenText(auto)}</span>}
       </span>
     </motion.button>
   )
 }
 
-function Viewport({ job, source, onFile }: { job?: Job; source: Source; onFile: (f: File) => void }) {
+function Viewport({ job, onFile }: { job?: Job; onFile: (f: File) => void }) {
   const reduce = useReducedMotion()
   const { setOpen } = useApp()
   const [drag, setDrag] = useState(false)
@@ -78,8 +68,9 @@ function Viewport({ job, source, onFile }: { job?: Job; source: Source; onFile: 
           <motion.div key="empty" className="absolute inset-0 grid place-items-center p-10 text-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="max-w-[28ch]">
               <div className="mx-auto mb-4 aspect-[1.75] w-36 rounded-lg border-2 border-dashed border-white/25" />
-              <p className="font-bold text-white">{HINT[source]}</p>
-              <p className="mt-1 hidden text-sm text-white/60 pointer-fine:block">Or drop photos here.</p>
+              <p className="text-balance font-bold text-white">Card, badge, QR&nbsp;code, brochure or sign</p>
+              <p className="mt-1 text-sm text-white/70">Fill the frame and avoid glare.</p>
+              <p className="mt-1 hidden text-sm text-white/70 pointer-fine:block">Or drop photos here.</p>
             </div>
           </motion.div>
         )}
@@ -160,7 +151,7 @@ function Best() {
     <section aria-label="Follow up first">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="font-display text-lg font-extrabold">Follow up first</h2>
-        <button onClick={() => setTab('leads')} className="min-h-11 rounded-xl px-2 text-sm font-bold text-ink-2 hover:text-ink">All leads</button>
+        <button onClick={() => setTab('leads')} className="-mr-2 min-h-11 rounded-xl px-2 text-sm font-bold text-ink-2 hover:text-ink">All leads</button>
       </div>
       <ul className="grid grid-cols-1 gap-2">
         {best.map((l) => (
@@ -177,24 +168,28 @@ function Best() {
 }
 
 export function ScanView() {
-  const { jobs, scan, profile, ai, demo, setTab } = useApp()
-  const [source, setSource] = useState<Source>('card')
+  const { jobs, scan, profile, ai, demo, openSettings, event, changeEvent } = useApp()
   const online = useSyncExternalStore(onlineEvents, () => navigator.onLine)
   const camera = useRef<HTMLInputElement>(null)
   const gallery = useRef<HTMLInputElement>(null)
-  const pick = (files: FileList | null) => { for (const f of Array.from(files ?? [])) scan(f, source) }
+  const pick = (files: FileList | null) => { for (const f of Array.from(files ?? [])) scan(f) }
 
   return (
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div>
         <h1 className="font-display text-3xl font-extrabold tracking-[-0.02em]">Scan a lead</h1>
-        <p className="mb-5 text-ink-2">{profile.event ? `At ${profile.event}. ` : ''}Scored for {profile.company}.</p>
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <p className="min-w-0 text-ink-2 wrap-anywhere">{event ? <>At <b className="text-ink">{event.name}</b></> : 'No event chosen'}</p>
+          <button onClick={changeEvent} aria-label={event ? 'Change event' : undefined} className="min-h-11 shrink-0 font-bold text-ink underline underline-offset-4">{event ? 'Change' : 'Add event'}</button>
+        </div>
         {!ai.apiKey && !demo && presetOf(ai.preset).needsKey && (
-          <div className="mb-5"><Notice action={<button className="font-bold underline underline-offset-4" onClick={() => setTab('settings')}>Open Settings</button>}>Add your AI key so LeadLens can read cards.</Notice></div>
+          <div className="mb-5"><Notice action={<button className="font-bold underline underline-offset-4" onClick={() => openSettings('ai')}>Add key</button>}>Add your AI key so LeadLens can read cards.</Notice></div>
+        )}
+        {aiReady(ai) && !isDescribed(profile) && (
+          <div className="mb-5"><Notice action={<button className="font-bold underline underline-offset-4" onClick={() => openSettings('company')}>Describe it</button>}>Say what your company sells so LeadLens can score your leads.</Notice></div>
         )}
         {!online && !demo && <div className="mb-5"><Notice>You are offline. Keep scanning: photos are stored on this device and sent when you are back online.</Notice></div>}
-        <Segmented label="What are you scanning" value={source} options={SOURCES} onChange={setSource} />
-        <div className="mt-4"><Viewport job={jobs.find((j) => !j.resumed)} source={source} onFile={(f) => scan(f, source)} /></div>
+        <Viewport job={jobs.find((j) => !j.resumed)} onFile={scan} />
         <div className="mt-5 hidden justify-center pointer-fine:flex">
           <Button className="min-h-14 px-8 text-lg" icon={<ImagesIcon size={22} />} onClick={() => gallery.current?.click()}>Choose photos</Button>
         </div>

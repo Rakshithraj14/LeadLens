@@ -1,18 +1,19 @@
-import { ArrowSquareOutIcon, CheckIcon, EnvelopeSimpleIcon, PlusIcon, SparkleIcon, TrashIcon, WarningIcon, WhatsappLogoIcon } from '@phosphor-icons/react'
+import { ArrowSquareOutIcon, CaretDownIcon, CheckIcon, PlusIcon, SparkleIcon, TrashIcon, WarningIcon } from '@phosphor-icons/react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { AiSettings, PRESETS, aiErrorText, callAI, checkAI, listModels, presetOf } from '../core/ai'
+import { lookUp } from '../core/company'
 import { parseJSON } from '../core/lead'
-import { TAGS, mailError, templates, type Channel, type MailKind } from '../core/mail'
-import { Criterion, DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, DEFAULT_MAIL, NOT_RELEVANT, Profile, type MailSettings, type Region, type Template } from '../core/profile'
+import { mailError } from '../core/mail'
+import { Criterion, DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, DEFAULT_MAIL, NOT_RELEVANT, Profile, type MailSettings, type Region } from '../core/profile'
 import { criteriaPrompt } from '../core/prompts'
-import { Button, Field, Notice, Segmented } from '../ui/kit'
+import { Button, Field, Notice, Panel, PanelBody } from '../ui/kit'
 
 /* ---------------------------------------------------------------- company */
 
-export interface CompanyDraft { company: string; website: string; offer: string; idealCustomer: string; event: string; primary: string; secondary: string }
+export interface CompanyDraft { company: string; website: string; offer: string; idealCustomer: string; primary: string; secondary: string }
 
 export const companyDraft = (p: Profile | null): CompanyDraft => ({
-  company: p?.company ?? '', website: p?.website ?? '', offer: p?.offer ?? '', idealCustomer: p?.idealCustomer ?? '', event: p?.event ?? '',
+  company: p?.company ?? '', website: p?.website ?? '', offer: p?.offer ?? '', idealCustomer: p?.idealCustomer ?? '',
   primary: p?.regions[0]?.places.join(', ') ?? '', secondary: p?.regions[1]?.places.join(', ') ?? '',
 })
 
@@ -26,33 +27,50 @@ export function regionsFrom(d: CompanyDraft, criteria: Criterion[]): Region[] {
   return out
 }
 
-export function companyErrors(d: CompanyDraft) {
-  return {
-    company: d.company.trim() ? '' : 'Enter your company name.',
-    offer: d.offer.trim().length >= 10 ? '' : 'Describe what you sell in a sentence or two.',
-    idealCustomer: d.idealCustomer.trim().length >= 5 ? '' : 'Describe who you want to meet.',
-  }
-}
-
-export function CompanyForm({ d, set, showErrors }: { d: CompanyDraft; set: (d: CompanyDraft) => void; showErrors: boolean }) {
-  const e = showErrors ? companyErrors(d) : { company: '', offer: '', idealCustomer: '' }
+/** `ai` is missing when no AI is connected, so there is nothing to look the company up with. */
+export function CompanyForm({ d, set, ai }: { d: CompanyDraft; set: (d: CompanyDraft) => void; ai?: AiSettings }) {
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ tone: 'info' | 'ok' | 'error'; text: string } | null>(null)
   const f = (k: keyof CompanyDraft) => ({ value: d[k], onChange: (ev: { target: { value: string } }) => set({ ...d, [k]: ev.target.value }) })
+  const name = d.company.trim()
+
+  async function fill() {
+    if (!ai || !name || busy) return
+    setBusy(true); setNote(null)
+    try {
+      const r = await lookUp(ai, d)
+      if (!r) return setNote({ tone: 'info', text: `Your AI does not know ${name}, and the name does not say what it does. Add your website or a few words under What you sell, then try again.` })
+      set({ ...d, website: d.website.trim() || r.website, offer: r.offer, idealCustomer: r.idealCustomer, primary: d.primary.trim() || r.primary, secondary: d.secondary.trim() || r.secondary })
+      setNote(!r.sure ? { tone: 'info', text: `Your AI does not know ${name}, so this is a guess from ${d.website.trim() || d.offer.trim() ? 'what you typed' : 'the name'}. Correct it before you save, because leads are scored against it.` }
+        : { tone: 'ok', text: 'Filled in. Check it, because the AI can get details wrong.' })
+    } catch (e) { setNote({ tone: 'error', text: aiErrorText(e) }) } finally { setBusy(false) }
+  }
+
   return (
-    <div className="grid gap-5">
+    <fieldset disabled={busy} className="grid min-w-0 gap-8">
+      <Panel><PanelBody>
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Company name" autoComplete="organization" error={e.company} {...f('company')} />
-        <Field label="Website" placeholder="example.com" inputMode="url" {...f('website')} />
+        <Field label="Company name" autoComplete="organization" {...f('company')} onKeyDown={(e) => { if (e.key === 'Enter') void fill() }} />
+        <Field label="Website" hint="Optional. Helps the AI find the right company." placeholder="example.com" inputMode="url" {...f('website')} />
       </div>
-      <Field multiline label="What you sell" hint="The AI uses this to judge how much each contact needs you." error={e.offer}
+      {ai
+        ? <div><Button variant="ghost" icon={<SparkleIcon weight="fill" size={18} />} busy={busy} disabled={!name} onClick={fill}>{busy ? 'Looking up your company' : 'Fill in the rest with AI'}</Button></div>
+        : <p className="text-sm text-ink-3">Connect your AI and it can fill in the rest from your company name.</p>}
+      {note && <Notice tone={note.tone}>{note.text}</Notice>}
+      </PanelBody></Panel>
+      <Panel title="What leads are scored against" hint="Be specific. The AI compares every contact with this."><PanelBody>
+      <Field multiline label="What you sell" hint="The AI uses this to judge how much each contact needs you."
         placeholder="Managed GPU compute for AI training and inference, cheaper than the big clouds." {...f('offer')} />
-      <Field multiline label="Who you want to meet" error={e.idealCustomer}
+      <Field multiline label="Who you want to meet"
         placeholder="AI startups, telecom and fintech teams, research labs that run large models." {...f('idealCustomer')} />
-      <Field label="Where you are meeting people" hint="Optional. Helps with local phone numbers." placeholder="GITEX 2026, Dubai" {...f('event')} />
+      </PanelBody></Panel>
+      <Panel title="Target regions" hint="Countries, cities or phone codes, separated by commas."><PanelBody>
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Main target regions" hint="Countries, cities or phone codes." placeholder="UAE, Dubai, +971" {...f('primary')} />
+        <Field label="Main regions" hint="Full region points." placeholder="UAE, Dubai, +971" {...f('primary')} />
         <Field label="Secondary regions" hint="Optional. Scored a little lower." placeholder="Saudi Arabia, India, +966, +91" {...f('secondary')} />
       </div>
-    </div>
+      </PanelBody></Panel>
+    </fieldset>
   )
 }
 
@@ -62,7 +80,7 @@ const NO_EYES = 'This model cannot see photos, so LeadLens reads the text on you
 
 type Check = { state: 'idle' | 'busy' | 'ok' | 'error'; text?: string; vision?: boolean }
 
-export function AiForm({ ai, set, onChecked }: { ai: AiSettings; set: (a: AiSettings) => void; onChecked?: (ok: boolean) => void }) {
+export function AiForm({ ai, set }: { ai: AiSettings; set: (a: AiSettings) => void }) {
   const preset = presetOf(ai.preset)
   const [check, setCheck] = useState<Check>({ state: 'idle' })
   const [models, setModels] = useState<string[]>([])
@@ -76,7 +94,6 @@ export function AiForm({ ai, set, onChecked }: { ai: AiSettings; set: (a: AiSett
     set({ ...ai, ...(other && { vision: true }), ...patch })
     setCheck({ state: 'idle' })
     if (patch.preset) setModels([])
-    onChecked?.(false)
   }
 
   async function run() {
@@ -89,19 +106,18 @@ export function AiForm({ ai, set, onChecked }: { ai: AiSettings; set: (a: AiSett
       const { vision } = await checkAI(next)
       set({ ...next, vision })
       setCheck({ state: 'ok', vision, text: vision ? 'Connected. This model can read photos.' : NO_EYES })
-      onChecked?.(true)
     } catch (e) {
       setCheck({ state: 'error', text: aiErrorText(e) })
-      onChecked?.(false)
     }
   }
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-8">
+      <Panel><PanelBody>
       <label htmlFor={selectId} className="block">
         <span className="mb-1.5 block text-sm font-bold text-ink-2">AI provider</span>
         <select id={selectId} value={ai.preset} onChange={(e) => edit({ preset: e.target.value, apiKey: '', model: '', scoreModel: '', baseUrl: '' })}
-          className="w-full appearance-none rounded-xl border border-line bg-surface px-4 py-3 text-ink outline-none focus:border-accent">
+          className="w-full rounded-xl border border-line bg-surface px-4 py-3 text-ink outline-none focus:border-accent">
           {PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
       </label>
@@ -116,6 +132,8 @@ export function AiForm({ ai, set, onChecked }: { ai: AiSettings; set: (a: AiSett
           </a>
         )}
       </div>
+      </PanelBody></Panel>
+      <Panel title="Models" hint="Leave these empty to use the suggested ones."><PanelBody>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Model for reading cards" list={listId} placeholder={preset.models.extract[0] ?? 'Choose after checking'} value={ai.model}
           onChange={(e) => edit({ model: e.target.value })} hint="Best with a model that sees images." />
@@ -132,6 +150,7 @@ export function AiForm({ ai, set, onChecked }: { ai: AiSettings; set: (a: AiSett
       {check.state === 'ok' && <Notice tone={check.vision ? 'ok' : 'info'}>{check.vision ? <CheckIcon className="mr-1 inline" /> : <WarningIcon className="mr-1 inline" />}{check.text}</Notice>}
       {check.state === 'idle' && !ai.vision && <Notice>{NO_EYES} Tap Check connection to test it again.</Notice>}
       {check.state === 'error' && <Notice tone="error">{check.text}</Notice>}
+      </PanelBody></Panel>
     </div>
   )
 }
@@ -163,6 +182,7 @@ export function CriteriaEditor({ criteria, set, leadTypes, setLeadTypes, ai, dra
 }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [opened, setOpened] = useState<string | null>(null) // the criterion being edited
   const [typesText, setTypesText] = useState<string | null>(null) // raw text while typing, so commas survive
   const started = useRef(false)
   const total = criteria.reduce((s, c) => s + (Number(c.max) || 0), 0)
@@ -196,78 +216,71 @@ export function CriteriaEditor({ criteria, set, leadTypes, setLeadTypes, ai, dra
         </div>
       )}
       {err && <Notice tone="error">{err}</Notice>}
-      <fieldset disabled={busy} className={`grid gap-4 transition ${busy ? 'opacity-50' : ''}`}>
-      <div>
-        <div className="flex h-3 gap-0.5 overflow-hidden rounded-full" aria-hidden>
-          {criteria.filter((c) => c.max > 0).map((c, i) => <span key={c.key} className="h-full bg-accent transition-all" style={{ flexGrow: c.max, flexBasis: 0, opacity: Math.max(0.25, 1 - i * 0.15) }} />)}
-        </div>
-        <p className={`tabular mt-2 text-sm font-bold ${total === 100 ? 'text-ok' : 'text-danger'}`} aria-live="polite">Weights total {total} of 100</p>
-      </div>
-      <ul className="grid gap-3">
-        {criteria.map((c, i) => (
-          <li key={c.key} className="rounded-2xl border border-line bg-surface p-4">
-            <div className="flex items-end gap-3">
-              <Field className="flex-1" label="Criterion" value={c.label} onChange={(e) => upd(i, { label: e.target.value })} />
-              <Field className="w-24" label="Weight" type="number" min={1} max={100} inputMode="numeric" value={String(c.max)} onChange={(e) => upd(i, { max: Math.round(Number(e.target.value) || 0) })} />
-              <button onClick={() => set(criteria.filter((_, j) => j !== i))} disabled={c.key === 'region' || criteria.length < 2}
-                aria-label={`Remove ${c.label}`} className="mb-1 grid size-11 place-items-center rounded-xl text-ink-3 hover:bg-sunken hover:text-danger disabled:opacity-30">
-                <TrashIcon size={20} />
-              </button>
+      <fieldset disabled={busy} className={`grid min-w-0 gap-8 transition ${busy ? 'opacity-50' : ''}`}>
+        <Panel>
+          <PanelBody className="gap-2">
+            <div className="flex h-3 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+              {criteria.filter((c) => c.max > 0).map((c, i) => <span key={c.key} className="h-full bg-accent transition-all" style={{ flexGrow: c.max, flexBasis: 0, opacity: Math.max(0.25, 1 - i * 0.15) }} />)}
             </div>
-            <Field multiline className="mt-3" label="How to score it" value={c.guide} onChange={(e) => upd(i, { guide: e.target.value })}
-              hint={c.key === 'region' ? 'Region is scored from your target regions when the country is known.' : undefined} />
-          </li>
-        ))}
-      </ul>
-      <div><Button variant="ghost" icon={<PlusIcon size={18} />} onClick={() => set([...criteria, { key: 'c_' + Date.now().toString(36), label: 'New criterion', max: 0, guide: '' }])}>Add criterion</Button></div>
-      <Field label="Lead types" hint="Comma separated. Not relevant is always included."
-        value={typesText ?? leadTypes.filter((t) => t !== NOT_RELEVANT).join(', ')} onBlur={() => setTypesText(null)}
-        onChange={(e) => { setTypesText(e.target.value); setLeadTypes([...e.target.value.split(',').map((t) => t.trim()).filter((t) => t && t !== NOT_RELEVANT), NOT_RELEVANT]) }} />
+            <p className={`tabular text-left text-sm font-bold ${total === 100 ? 'text-ok' : 'text-danger'}`} aria-live="polite">
+              {total === 100 ? 'Points add up to 100' : `Points add up to ${total}. ${total < 100 ? `Add ${100 - total}` : `Take away ${total - 100}`} to reach 100.`}
+            </p>
+          </PanelBody>
+          {criteria.map((c, i) => {
+            const open = opened === c.key
+            return (
+              <div key={c.key}>
+                <div className="flex items-center gap-3 pr-4 sm:pr-5">
+                  <button type="button" aria-expanded={open} onClick={() => setOpened(open ? null : c.key)} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 pl-4 text-left sm:pl-5">
+                    <CaretDownIcon size={16} weight="bold" className={`shrink-0 text-ink-3 transition-transform ${open ? '' : '-rotate-90'}`} />
+                    <span className="min-w-0">
+                      <span className="block truncate font-bold">{c.label.trim() || 'Unnamed'}</span>
+                      {!open && <span className={`block truncate text-sm ${c.guide.trim() ? 'text-ink-2' : 'text-danger'}`}>{c.guide.trim() || 'Say how to score it'}</span>}
+                    </span>
+                  </button>
+                  <label className="flex shrink-0 items-center gap-2 text-sm text-ink-2">
+                    <input type="number" min={1} max={100} inputMode="numeric" aria-label={`Points for ${c.label}`} value={String(c.max)} onChange={(e) => upd(i, { max: Math.round(Number(e.target.value) || 0) })}
+                      className="tabular min-h-11 w-18 rounded-xl border border-line bg-surface px-3 text-base font-bold text-ink outline-none focus:border-accent" />
+                    <span aria-hidden className="max-sm:hidden">points</span>
+                  </label>
+                </div>
+                {open && (
+                  <div className="grid gap-4 px-4 pb-5 sm:pl-12 sm:pr-5">
+                    <Field label="Name" value={c.label} onChange={(e) => upd(i, { label: e.target.value })} />
+                    <Field multiline label="How to score it" value={c.guide} onChange={(e) => upd(i, { guide: e.target.value })}
+                      hint={c.key === 'region' ? 'Scored from your target regions when the country is known, so it cannot be removed.' : 'Give the points for each case, from best to worst.'} />
+                    {c.key !== 'region' && criteria.length > 1 && <div><Button variant="danger" icon={<TrashIcon size={18} />} onClick={() => { set(criteria.filter((_, j) => j !== i)); setOpened(null) }}>Remove</Button></div>}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+          <div className="p-2 sm:px-3"><Button variant="quiet" className="px-3" icon={<PlusIcon size={18} />} onClick={() => { const key = 'c_' + Date.now().toString(36); set([...criteria, { key, label: 'New criterion', max: 0, guide: '' }]); setOpened(key) }}>Add criterion</Button></div>
+        </Panel>
+        <Panel title="Lead types" hint="The AI sorts every lead into one of these."><PanelBody>
+          <Field label="Types" hint="Comma separated. Not relevant is always included."
+            value={typesText ?? leadTypes.filter((t) => t !== NOT_RELEVANT).join(', ')} onBlur={() => setTypesText(null)}
+            onChange={(e) => { setTypesText(e.target.value); setLeadTypes([...e.target.value.split(',').map((t) => t.trim()).filter((t) => t && t !== NOT_RELEVANT), NOT_RELEVANT]) }} />
+        </PanelBody></Panel>
       </fieldset>
     </div>
   )
 }
 
+/** Emails are signed with the company, so they cannot go out without one. */
+export const NO_COMPANY = 'Add your company name first. Automatic emails are signed with it.'
+
 /** Build and validate a profile; returns the first problem in plain words. */
 export function buildProfile(d: CompanyDraft, criteria: Criterion[], leadTypes: string[], mail: MailSettings = DEFAULT_MAIL): { profile?: Profile; error?: string } {
-  const e = Object.values(companyErrors(d)).find(Boolean)
-  if (e) return { error: e }
+  if (mail.auto.on && !d.company.trim()) return { error: NO_COMPANY }
   if (criteria.some((c) => !c.label.trim() || !c.guide.trim())) return { error: 'Give every criterion a name and a scoring guide.' }
   const total = criteria.reduce((s, c) => s + c.max, 0)
-  if (total !== 100) return { error: `Criteria weights add up to ${total}. Make them add up to 100.` }
+  if (total !== 100) return { error: `Criteria points add up to ${total}. Make them add up to 100.` }
   const m = mailError(mail)
   if (m) return { error: m }
   const r = Profile.safeParse({
-    company: d.company.trim(), website: d.website.trim(), offer: d.offer.trim(), idealCustomer: d.idealCustomer.trim(), event: d.event.trim(),
+    company: d.company.trim(), website: d.website.trim(), offer: d.offer.trim(), idealCustomer: d.idealCustomer.trim(),
     leadTypes: [...new Set(leadTypes)], criteria, regions: regionsFrom(d, criteria), mail,
   })
   return r.success ? { profile: r.data } : { error: r.error.issues[0]?.message ?? 'Check the settings.' }
-}
-
-/* ---------------------------------------------------------------- messages */
-
-export function MailForm({ m, set }: { m: MailSettings; set: (m: MailSettings) => void }) {
-  const [channel, setChannel] = useState<Channel>('mail')
-  const chat = channel === 'chat'
-  const t = templates(m, channel)
-  const upd = (k: MailKind, patch: Partial<Template>) => set(chat ? { ...m, chat: { ...m.chat, [k]: { ...t[k], ...patch } } } : { ...m, [k]: { ...t[k], ...patch } })
-  const edit = (k: MailKind, title: string, body: string) => (
-    <section className="grid gap-4" aria-label={title}>
-      <div>
-        <h3 className="font-display text-lg font-extrabold">{title}</h3>
-        <p className="text-ink-2">{body}</p>
-      </div>
-      {!chat && <Field label="Subject" value={t[k].subject} onChange={(e) => upd(k, { subject: e.target.value })} />}
-      <Field label="Message" multiline rows={chat ? 5 : 10} value={t[k].body} onChange={(e) => upd(k, { body: e.target.value })} />
-    </section>
-  )
-  return (
-    <div className="grid gap-8">
-      <Field label="Strong fit starts at this score" type="number" inputMode="numeric" min={0} max={100} className="max-w-64" value={m.from} onChange={(e) => set({ ...m, from: Number(e.target.value) })} />
-      <Segmented label="Message type" value={channel} onChange={setChannel} options={[{ value: 'mail', label: 'Email', icon: <EnvelopeSimpleIcon size={18} /> }, { value: 'chat', label: 'WhatsApp', icon: <WhatsappLogoIcon size={18} /> }]} />
-      <Notice>LeadLens fills in {TAGS.join(', ')} for each lead.</Notice>
-      {edit('thanks', 'Thank you', 'A formal note for anyone you met.')}
-      {edit('strong', 'Strong fit', `Your default for leads that score ${m.from} or more.`)}
-    </div>
-  )
 }

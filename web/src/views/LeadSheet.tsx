@@ -1,15 +1,18 @@
 import { ArrowClockwiseIcon, ArrowSquareOutIcon, CaretDownIcon, EnvelopeSimpleIcon, GlobeIcon, LinkedinLogoIcon, PhoneIcon, TrashIcon, WhatsappLogoIcon, XIcon } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useApp } from '../app/ctx'
 import { aiErrorText } from '../core/ai'
+import { readAuto, whenText } from '../core/automail'
 import { devicePhoto, onDevice } from '../core/device'
+import { eventsOf, lastEvent } from '../core/events'
 import { waLink, type Lead } from '../core/lead'
-import { fillMail, pickMail, templates, type Channel, type MailKind } from '../core/mail'
+import { KINDS, fillMail, pickMail, templates, type Channel, type MailKind } from '../core/mail'
 import type { Template } from '../core/profile'
 import { findSite, searchUrl, siteUrl } from '../core/site'
 import { fmtDate } from '../core/store'
 import { Button, Field, FitRing, Notice, TEMP_VAR, TempBadge, ago, since } from '../ui/kit'
+import { useClose } from '../ui/useClose'
 import { MailDraft } from './MailDraft'
 
 function Action({ href: h = '', onClick, icon, label }: { href?: string; onClick?: () => void; icon: ReactNode; label: string }) {
@@ -44,9 +47,9 @@ function usePhoto(photo: string) {
 const LABEL = 'font-display text-lg font-extrabold'
 
 function Sheet({ lead }: { lead: Lead }) {
-  const { setOpen, saveLead, deleteLead, rescore, personalise, me, profile } = useApp()
+  const { setOpen, saveLead, deleteLead, rescore, personalise, me, profile, cancelMail, retryMail } = useApp()
   const [d, setD] = useState(lead)
-  const [busy, setBusy] = useState<'' | 'save' | 'score' | 'delete'>('')
+  const [busy, setBusy] = useState<'' | 'save' | 'score' | 'delete' | 'mail'>('')
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const [ask, setAsk] = useState<'' | 'delete' | 'leave' | 'mail'>('')
   const [writing, setWriting] = useState<Channel | null>(null)
@@ -56,6 +59,7 @@ function Sheet({ lead }: { lead: Lead }) {
   const [why, setWhy] = useState(false)
   const [site, setSite] = useState<{ for: string; url: string; result: 'checking' | 'ok' | 'other' | 'unsure' } | null>(null)
   const typeId = useId()
+  const eventId = useId()
   const photo = usePhoto(d.photo)
   const closeBtn = useRef<HTMLButtonElement>(null)
   const saved = JSON.stringify(lead)
@@ -69,8 +73,8 @@ function Sheet({ lead }: { lead: Lead }) {
   function write(c: Channel) {
     // Keep a draft the user has changed. Otherwise fill it again, in case the details were corrected.
     const t = templates(profile.mail, c)
-    if (!unsent.includes(c)) setDrafts({ ...drafts, [c]: { thanks: fillMail(t.thanks, d, profile, me), strong: fillMail(t.strong, d, profile, me) } })
-    setVersion(version ?? pickMail(d, profile.mail))
+    if (!unsent.includes(c)) setDrafts({ ...drafts, [c]: Object.fromEntries(KINDS.map(({ kind }) => [kind, fillMail(t[kind], d, profile, me)])) as Record<MailKind, Template> })
+    setVersion(version ?? pickMail(d))
     setWriting(c)
   }
   async function visit() {
@@ -90,12 +94,7 @@ function Sheet({ lead }: { lead: Lead }) {
     catch (e) { setMsg({ tone: 'error', text: `The contact date was not saved. ${e instanceof Error ? e.message : 'Try again.'}` }) }
     finally { setBusy('') }
   }
-  const onEscape = useEffectEvent((e: KeyboardEvent) => { if (e.key === 'Escape') close() })
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => onEscape(e)
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [])
+  useClose(true, close)
 
   const set = (k: keyof Lead) => (e: { target: { value: string } }) => { setAsk(''); setD({ ...d, [k]: e.target.value }) }
 
@@ -117,6 +116,17 @@ function Sheet({ lead }: { lead: Lead }) {
       setMsg({ tone: 'error', text: kind === 'score' ? aiErrorText(e) : e instanceof Error ? e.message : 'Could not save. Try again.' })
     } finally { setBusy(''); setAsk('') }
   }
+
+  /** Stop the queued email, or send a failed one again. */
+  async function autoMail(stop: boolean) {
+    setBusy('mail'); setMsg(null)
+    try {
+      if (!stop) { await retryMail(lead.id); setMsg({ tone: 'ok', text: 'It will go out in the next few minutes.' }) }
+      else setMsg(await cancelMail(lead.id) ? { tone: 'ok', text: 'The email will not be sent. You can still send one yourself.' } : { tone: 'error', text: 'Too late: the email had already been sent.' })
+    } catch (e) { setMsg({ tone: 'error', text: e instanceof Error ? e.message : 'Could not change it. Try again.' }) }
+    finally { setBusy('') }
+  }
+  const auto = d.emailed ? null : readAuto(d.auto_mail)
 
   const unread = d.temp === 'Needs review'
   const scored = d.temp !== 'Unscored' && !unread
@@ -142,7 +152,16 @@ function Sheet({ lead }: { lead: Lead }) {
       <h3 id="lead-details" className={`${LABEL} lg:col-span-2`}>Details</h3>
       {FIELDS.map(([k, label, type]) => <Field key={k} label={label} type={type ?? 'text'} value={String(d[k] ?? '')} onChange={set(k)} />)}
       <Field className="lg:col-span-2" multiline label="What they work on" value={d.works_on} onChange={set('works_on')} />
-      <label htmlFor={typeId} className="block lg:col-span-2">
+      {(!!profile.events.length || !!d.event) && (
+        <label htmlFor={eventId} className="block">
+          <span className="mb-1.5 block text-sm font-bold text-ink-2">Met at</span>
+          <select id={eventId} value={d.event} onChange={set('event')} className="w-full rounded-xl border border-line bg-surface px-4 py-3 outline-none focus:border-accent">
+            <option value="">No event</option>
+            {[...new Set([d.event, lead.event, ...profile.events.map((e) => e.name)])].filter(Boolean).map((n) => <option key={n} value={n}>{eventsOf(n).join(' and ')}</option>)}
+          </select>
+        </label>
+      )}
+      <label htmlFor={typeId} className={`block ${profile.events.length || d.event ? '' : 'lg:col-span-2'}`}>
         <span className="mb-1.5 block text-sm font-bold text-ink-2">Lead type</span>
         <select id={typeId} value={d.lead_type} onChange={set('lead_type')} className="w-full rounded-xl border border-line bg-surface px-4 py-3 outline-none focus:border-accent">
           {[...new Set([...profile.leadTypes, d.lead_type])].map((t) => <option key={t}>{t}</option>)}
@@ -162,12 +181,12 @@ function Sheet({ lead }: { lead: Lead }) {
           <div className="min-w-0 flex-1">
             <h2 id="lead-title" className="font-display text-2xl font-extrabold leading-tight wrap-break-word md:text-3xl">{d.name || d.company || 'Unread photo'}</h2>
             <p className="text-left text-ink-2">{[d.job_title, d.company].filter(Boolean).join(' at ')}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-3"><TempBadge temp={d.temp} /> <span>{d.lead_type && !unread ? `${d.lead_type}, ` : ''}{ago(d.createdAt)}{d.by ? ` by ${d.by}` : ''}</span></div>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-3"><TempBadge temp={d.temp} /> <span>{d.lead_type && !unread ? `${d.lead_type}, ` : ''}{ago(d.createdAt)}{d.event ? ` at ${lastEvent(d.event)}` : ''}{d.by ? ` by ${d.by}` : ''}</span></div>
           </div>
           <button ref={closeBtn} onClick={close} aria-label="Close" className="grid size-11 shrink-0 place-items-center self-start rounded-xl text-ink-2 hover:bg-sunken"><XIcon size={22} /></button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[5fr_6fr] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain md:grid md:grid-cols-[5fr_6fr] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
           <div className={`grid content-start gap-6 p-5 ${writing ? 'max-md:hidden' : ''} md:overflow-y-auto md:border-r md:border-line md:p-8`}>
             {unread && picture}
             <div className="flex flex-wrap gap-2 empty:hidden">
@@ -188,6 +207,18 @@ function Sheet({ lead }: { lead: Lead }) {
                   <a className="inline-flex min-h-11 items-center font-bold underline underline-offset-4" href={searchUrl(d.company, d.website)} target="_blank" rel="noreferrer">Search on Google</a>
                   <a className="inline-flex min-h-11 items-center font-bold underline underline-offset-4" href={site.url} target="_blank" rel="noreferrer">Open anyway</a>
                 </span>
+              </Notice>
+            )}
+            {auto && (
+              <Notice tone={auto.error ? 'error' : 'info'} action={
+                <span className="flex shrink-0 flex-col items-end">
+                  {auto.error && <button className="min-h-11 font-bold underline underline-offset-4" disabled={!!busy} onClick={() => void autoMail(false)}>Try again</button>}
+                  <button className="min-h-11 font-bold underline underline-offset-4" disabled={!!busy} onClick={() => void autoMail(true)}>{busy === 'mail' ? 'Saving' : 'Don\u2019t send'}</button>
+                </span>}>
+                <span className="block text-left wrap-anywhere">{auto.error
+                  ? <>The automatic email to {auto.to} was not sent. {auto.error}</>
+                  : !profile.mail.auto.on ? <>An email to {auto.to} is waiting. Automatic emails are off, so it will not go until you turn them on.</>
+                  : <>Follow-up email goes out by itself {whenText(auto)}, to {auto.to}.</>}</span>
               </Notice>
             )}
             {(d.emailed || d.messaged) && (
@@ -231,7 +262,7 @@ function Sheet({ lead }: { lead: Lead }) {
 
           <div className="grid content-start gap-8 p-5 md:overflow-y-auto md:p-8">
             {writing && version && drafts[writing]
-              ? <MailDraft key={writing} channel={writing} kind={version} setKind={setVersion} from={profile.mail.from}
+              ? <MailDraft key={writing} channel={writing} kind={version} setKind={setVersion}
                   to={writing === 'chat' ? d.phone : d.email} setTo={(v) => { setAsk(''); setD({ ...d, [writing === 'chat' ? 'phone' : 'email']: v }) }}
                   draft={drafts[writing][version]} personalise={(t) => personalise(d, t, writing)}
                   setDraft={(t) => { setAsk(''); setUnsent((u) => [...new Set([...u, writing])]); setDrafts((x) => ({ ...x, [writing]: { ...x[writing]!, [version]: t } })) }}

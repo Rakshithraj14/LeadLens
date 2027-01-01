@@ -20,7 +20,7 @@ function ownKey() {
   } catch { return newKey() }
 }
 
-function Copy({ text, label }: { text: string; label: string }) {
+export function Copy({ text, label }: { text: string; label: string }) {
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle')
   return (
     <Button variant="ghost" icon={state === 'done' ? <CheckIcon size={18} /> : <CopyIcon size={18} />}
@@ -43,7 +43,7 @@ function Invite({ link, team }: { link: string; team: Team }) {
   const ready = !!mailTo(email)
   const local = /^(localhost|127\.|\[::1\])/.test(location.hostname)
   return (
-    <section className="grid gap-4 rounded-xl border border-line bg-surface p-4" aria-labelledby="invite-title">
+    <section className="grid gap-4 border-t border-line pt-5" aria-labelledby="invite-title">
       <div>
         <h4 id="invite-title" className="font-bold">Invite a teammate</h4>
         <p className="text-sm text-ink-2">They get a link that opens LeadLens with this sheet filled in. You send it from your own email.</p>
@@ -94,8 +94,8 @@ function People({ store, email }: { store: GoogleStore; email: string }) {
 }
 
 /** Choose where leads are saved. `current` is missing on the welcome screen, where only sheets are offered. */
-export function StorageForm({ current, onConnect, team, locked }: { current?: StorageChoice; team?: Team; onConnect: (c: StorageChoice) => Promise<string>; locked?: string }) {
-  const [kind, setKind] = useState<Kind>(invite.link ? 'link' : current?.kind ?? 'link')
+export function StorageForm({ current, start, onConnect, team, locked }: { current?: StorageChoice; start?: Kind; team?: Team; onConnect: (c: StorageChoice) => Promise<string>; locked?: string }) {
+  const [kind, setKind] = useState<Kind>(invite.link ? 'link' : start ?? current?.kind ?? 'link')
   const [key] = useState(ownKey)
   const [link, setLink] = useState(invite.link || (current?.kind === 'link' ? current.link : ''))
   const [invited, setInvited] = useState(!!invite.link)
@@ -116,9 +116,9 @@ export function StorageForm({ current, onConnect, team, locked }: { current?: St
   }
 
   const options: { value: Kind; label: string; icon: React.ReactNode }[] = [
-    { value: 'device', label: 'This device', icon: <DeviceMobileIcon size={18} /> },
-    { value: 'link', label: 'Sheet link', icon: <TableIcon size={18} /> },
-    { value: 'google', label: 'Google', icon: <GoogleLogoIcon size={18} /> },
+    { value: 'device', label: 'This device', icon: <DeviceMobileIcon size={18} className="max-sm:hidden" /> },
+    { value: 'link', label: 'Sheet link', icon: <TableIcon size={18} className="max-sm:hidden" /> },
+    { value: 'google', label: 'Google', icon: <GoogleLogoIcon size={18} className="max-sm:hidden" /> },
   ]
   const off = busy || !!locked
 
@@ -150,7 +150,7 @@ export function StorageForm({ current, onConnect, team, locked }: { current?: St
             <ol className="prose-text grid list-decimal gap-4 border-t border-line py-4 pl-9 pr-4 text-ink-2 marker:font-bold marker:text-ink">
               <li>Open <Out href="https://sheets.new">a new sheet</Out> or one you already use. Choose <b className="text-ink">Extensions</b>, then <b className="text-ink">Apps Script</b>.</li>
               <li><span className="mb-3 block">Delete what is there and paste this script. Save it.</span><Copy text={connectorScript(key)} label="Copy the script" /></li>
-              <li>Choose <b className="text-ink">Deploy</b>, <b className="text-ink">New deployment</b>, type <b className="text-ink">Web app</b>. Set "Execute as" to <b className="text-ink">Me</b> and "Who has access" to <b className="text-ink">Anyone</b>. Allow access when Google asks.</li>
+              <li>Choose <b className="text-ink">Deploy</b>, <b className="text-ink">New deployment</b>, type <b className="text-ink">Web app</b>. Set “Execute as” to <b className="text-ink">Me</b> and “Who has access” to plain <b className="text-ink">Anyone</b>, not “Anyone with a Google account”. Allow access when Google asks.</li>
               <li>Copy the Web app link and paste it below.</li>
             </ol>
           </details>}
@@ -170,17 +170,18 @@ export function StorageForm({ current, onConnect, team, locked }: { current?: St
               <Field label="Google client ID" autoComplete="off" spellCheck={false} placeholder="1234-abc.apps.googleusercontent.com" value={clientId} onChange={(e) => setClientId(e.target.value)}
                 hint={`Create a Web application client and add ${location.origin} as an authorised JavaScript origin. It is not a secret.`} />
               <p className="mt-2 text-sm"><Out href="https://console.cloud.google.com/apis/credentials">Google Cloud credentials</Out></p>
-              <p className="mt-4 text-sm text-ink-2">Turn on both of these in the same Google project, or sign-in will fail:</p>
+              <p className="mt-4 text-sm text-ink-2">Turn these on in the same Google project. Sign-in needs the first two, automatic emails need Gmail:</p>
               <ul className="flex flex-wrap gap-x-6 text-sm">
                 <li className="flex min-h-11 items-center"><Out href={enableUrl('drive', clientId)}>Enable Google Drive API</Out></li>
                 <li className="flex min-h-11 items-center"><Out href={enableUrl('sheets', clientId)}>Enable Google Sheets API</Out></li>
+                <li className="flex min-h-11 items-center"><Out href={enableUrl('gmail', clientId)}>Enable Gmail API</Out></li>
               </ul>
             </div>
           )}
           {current?.kind === 'google' ? <p className="flex items-center gap-2 font-bold text-ok"><CheckIcon size={18} weight="bold" /> Signed in</p>
             : <div><Button type="submit" busy={busy} disabled={off || !/\.apps\.googleusercontent\.com$/.test(clientId.trim())} icon={<GoogleLogoIcon size={20} weight="bold" />}>Sign in with Google</Button></div>}
           {current?.kind === 'google' && team?.sheetUrl && (
-            <section className="grid grid-cols-1 gap-2 rounded-xl border border-line bg-surface p-4" aria-labelledby="share-title">
+            <section className="grid grid-cols-1 gap-2 border-t border-line pt-5" aria-labelledby="share-title">
               <h4 id="share-title" className="font-bold">Invite a teammate</h4>
               <p className="text-sm text-ink-2">Open the sheet, press Share and enter their email. They can then see and edit the leads in Google Sheets. To let them scan into the same list from LeadLens, use Sheet link instead.</p>
               <p className="text-sm"><Out href={team.sheetUrl}>Open the sheet</Out></p>

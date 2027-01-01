@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LeadEvent } from './events'
 
 /** One scoring criterion. `guide` holds the bands the model scores against. */
 export const Criterion = z.object({
@@ -22,22 +23,30 @@ export type Template = z.infer<typeof Template>
 
 const DEFAULT_CHAT = {
   thanks: { subject: '', body: 'Hello {name}, this is {my_name} from {my_company}. Thank you for meeting with us at {event}. It was a pleasure to speak with you. Please feel free to message me here if you have any questions.' },
+  warm: { subject: '', body: 'Hello {name}, this is {my_name} from {my_company}. Thank you for meeting with us at {event}. It was a pleasure to learn more about {company}. Would it be useful if I sent you a short overview of how we could help?' },
   strong: { subject: '', body: 'Hello {name}, this is {my_name} from {my_company}. Thank you for meeting with us at {event}. I believe we could be a strong fit for {company}. Would you be available for a 20-minute call this week?' },
 }
 
-/** Two follow-up emails and two WhatsApp messages (`chat`, no subject). Leads scoring `from` or more get `strong`, everyone else gets `thanks`. */
-export const MailSettings = z.object({
-  from: z.number().int().min(0).max(100), thanks: Template, strong: Template,
-  chat: z.object({ thanks: Template, strong: Template }).default(DEFAULT_CHAT),
+/**
+ * Emails sent without a tap, after a wait in which the user can stop them.
+ * `who`: everyone with an email, or only hot leads. `wait`: minutes after the scan.
+ */
+export const AutoSend = z.object({
+  on: z.boolean(),
+  who: z.enum(['all', 'strong']),
+  wait: z.number().int().min(1).max(1440),
 })
-export type MailSettings = z.infer<typeof MailSettings>
+export type AutoSend = z.infer<typeof AutoSend>
+export const DEFAULT_AUTO: AutoSend = { on: false, who: 'all', wait: 10 }
 
-export const DEFAULT_MAIL: MailSettings = {
-  from: 75,
-  chat: DEFAULT_CHAT,
+const MAILS = {
   thanks: {
     subject: 'Thank you for meeting with {my_company}',
     body: 'Dear {name},\n\nThank you for taking the time to meet with us at {event}. It was a pleasure to speak with you and learn more about {company}.\n\nIf you have any questions or would like further information, please feel free to reply to this email.\n\nKind regards,\n{my_name}\n{my_company}',
+  },
+  warm: {
+    subject: 'Following up from {my_company}',
+    body: 'Dear {name},\n\nThank you for meeting with us at {event}. It was a pleasure to learn more about {company}.\n\nI would be glad to share how {my_company} could help. Would you like me to send a short overview, or would a quick call suit you better?\n\nKind regards,\n{my_name}\n{my_company}',
   },
   strong: {
     subject: 'Next steps for {company} and {my_company}',
@@ -45,13 +54,32 @@ export const DEFAULT_MAIL: MailSettings = {
   },
 }
 
+/** Profiles saved before warm leads had their own message: keep what those leads got if the user had written it. */
+function addWarm(v: unknown, defaults: Record<'thanks' | 'warm', Template>) {
+  const m = v as Partial<Record<'thanks' | 'warm', Template>> | null
+  if (!m || typeof m !== 'object' || m.warm || !m.thanks) return v
+  return { ...m, warm: m.thanks.body === defaults.thanks.body ? defaults.warm : m.thanks }
+}
+
+/** One email and one WhatsApp message (`chat`, no subject) per kind of lead: `strong` for hot, `warm` for warm, `thanks` for everyone else. */
+export const MailSettings = z.preprocess((v) => addWarm(v, MAILS), z.object({
+  from: z.number().int().min(0).max(100).default(75), // no longer used; kept so an older LeadLens can still read a shared sheet's settings
+  thanks: Template, warm: Template, strong: Template,
+  chat: z.preprocess((v) => addWarm(v, DEFAULT_CHAT), z.object({ thanks: Template, warm: Template, strong: Template })).default(DEFAULT_CHAT),
+  auto: AutoSend.default(DEFAULT_AUTO), // off for profiles saved before automatic emails existed
+}))
+export type MailSettings = z.infer<typeof MailSettings>
+
+export const DEFAULT_MAIL: MailSettings = { from: 75, chat: DEFAULT_CHAT, auto: DEFAULT_AUTO, ...MAILS }
+
 export const Profile = z
   .object({
-    company: z.string().min(1),
+    company: z.string(), // this, `offer` and `idealCustomer` are empty when setup was skipped
     website: z.string().default(''),
-    offer: z.string().min(1), // what the company sells or does
-    idealCustomer: z.string().min(1),
-    event: z.string().default(''), // optional: where leads are being met, e.g. "GITEX 2026, Dubai"
+    offer: z.string(), // what the company sells or does
+    idealCustomer: z.string(),
+    events: z.array(LeadEvent).default([]), // newest last
+    event: z.string().default(''), // where the lead at hand was met. Saved profiles only have it from before `events`
     leadTypes: z.array(z.string().min(1)).min(1),
     criteria: z.array(Criterion).min(1),
     regions: z.array(Region).default([]),
@@ -61,6 +89,9 @@ export const Profile = z
   .refine((p) => p.criteria.reduce((s, c) => s + c.max, 0) === 100, { message: 'Criteria weights must add up to 100' })
   .refine((p) => new Set(p.criteria.map((c) => c.key)).size === p.criteria.length, { message: 'Criterion keys must be unique' })
 export type Profile = z.infer<typeof Profile>
+
+/** Whether there is anything to score leads against. */
+export const isDescribed = (p: Pick<Profile, 'offer' | 'idealCustomer'>) => !!p.offer.trim() && !!p.idealCustomer.trim()
 
 export const NOT_RELEVANT = 'Not relevant'
 

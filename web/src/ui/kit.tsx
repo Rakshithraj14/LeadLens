@@ -1,6 +1,6 @@
 import { CircleNotchIcon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
+import type { AnchorHTMLAttributes, ComponentProps, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
 import { useId } from 'react'
 import type { Temp } from '../core/lead'
 
@@ -13,7 +13,7 @@ const VARIANT: Record<Variant, string> = {
 }
 
 export function Button({ variant = 'primary', busy, icon, children, className = '', ...rest }:
-  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; busy?: boolean; icon?: ReactNode }) {
+  ComponentProps<'button'> & { variant?: Variant; busy?: boolean; icon?: ReactNode }) {
   return (
     <button
       {...rest}
@@ -107,6 +107,34 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
     </div>
   )
 }
+
+/**
+ * A titled group of settings. Its children are rows, divided by lines.
+ * Inside it the surface colour is the page colour, so fields stand out from the panel they sit on.
+ */
+export function Panel({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="min-w-0">
+      {title && <h3 className="font-display text-lg font-extrabold">{title}</h3>}
+      {hint && <p className="text-left text-sm text-ink-2">{hint}</p>}
+      <div className={`rounded-2xl border border-line bg-surface ${title ? 'mt-3' : ''}`}>
+        <div className="divide-y divide-line [--surface:var(--bg)] [&_.prose-text]:text-left [&_p]:text-left">{children}</div>
+      </div>
+    </section>
+  )
+}
+export const PanelBody = ({ children, className = '' }: { children: ReactNode; className?: string }) => <div className={`grid min-w-0 grid-cols-1 gap-5 p-4 sm:p-5 ${className}`}>{children}</div>
+
+/** One setting: what it is on the left, its control on the right. Stacked on a phone. */
+export const Row = ({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) => (
+  <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:p-5">
+    <div className="min-w-0">
+      <p className="text-left font-bold">{title}</p>
+      {hint && <p className="text-left text-sm text-ink-2 wrap-anywhere">{hint}</p>}
+    </div>
+    <div className="shrink-0">{children}</div>
+  </div>
+)
 
 export function Notice({ tone = 'info', children, action }: { tone?: 'info' | 'error' | 'ok'; children: ReactNode; action?: ReactNode }) {
   const color = tone === 'error' ? 'var(--danger)' : tone === 'ok' ? 'var(--ok)' : 'var(--ink-2)'

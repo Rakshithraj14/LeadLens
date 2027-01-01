@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
+import * as google from './google'
 import { emptyLead } from './lead'
 import { LinkStore, connectorScript, parseLink } from './link'
 import { DEFAULT_CRITERIA, DEFAULT_LEAD_TYPES, Profile } from './profile'
-import { COLUMNS, fromRow, peopleFrom, toCsv, toRow } from './store'
+import { viewFormula } from './events'
+import { COLUMNS, GoogleStore, HEADERS, fromRow, peopleFrom, toCsv, toRow } from './store'
 
 const profile = Profile.parse({ company: 'A', offer: 'x', idealCustomer: 'y', leadTypes: DEFAULT_LEAD_TYPES, criteria: DEFAULT_CRITERIA })
 
@@ -25,10 +27,13 @@ function fakeGoogle() {
   const tabs: Record<string, unknown[][]> = {}
   const tab = (name: string) => {
     const v = tabs[name]
+    const a1 = (c: number) => (c > 26 ? String.fromCharCode(64 + Math.floor((c - 1) / 26)) : '') + String.fromCharCode(65 + ((c - 1) % 26))
     return {
+      insertColumnsAfter() {}, setFrozenRows() {}, protect: () => ({ setWarningOnly: () => ({ setDescription() {} }) }),
       getLastRow: () => v.length, getLastColumn: () => Math.max(0, ...v.map((r) => r.length)), getMaxRows: () => 1000, getMaxColumns: () => 100,
       deleteRow: (n: number) => { v.splice(n - 1, 1) },
       getRange: (r: number, c: number, h = 1, w = 1) => ({
+        getA1Notation: () => a1(c) + r, setFormula: (f: string) => { v[0] = [f] },
         getValue: () => v[r - 1]?.[c - 1] ?? '',
         getValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => v[r - 1 + i]?.[c - 1 + j] ?? '')),
         setValues: (x: unknown[][]) => x.forEach((row, i) => {
@@ -73,6 +78,20 @@ describe('sheet link', () => {
     expect((await again.list()).map((l) => l.notes)).toEqual(['Call'])
     expect(await again.addMissing([lead('a'), lead('z')])).toBe(1)
   })
+  it('gives each event one tab, and keeps someone met twice in both', async () => {
+    const tabs = fakeGoogle()
+    const s = new LinkStore(link + '#secret')
+    await s.open()
+    expect(s.eventTabs).toBe(true)
+    const ana = (id: string, event: string) => emptyLead({ id, name: 'Ana', email: 'ana@x.example', temp: 'Warm', event })
+    await s.saveScan('a', [ana('a', 'GITEX "26"')])
+    await s.saveScan('b', [ana('b', 'Settings')])
+    await s.saveScan('c', [ana('c', '')])
+    expect((await s.list()).map((l) => l.event)).toEqual(['GITEX "26"; Settings'])
+    expect(Object.keys(tabs)).toEqual(['LeadLens', 'LeadLens settings', 'GITEX "26"', 'Settings event'])
+    // The script and the app build the same formula, for tabs with different names.
+    expect(tabs['GITEX "26"'][0][0]).toBe(viewFormula('GITEX "26"', HEADERS).replaceAll('Leads!', 'LeadLens!'))
+  })
   it('refuses a wrong key', async () => {
     fakeGoogle()
     await expect(new LinkStore(link + '#nope').open()).rejects.toThrow('key does not match')
@@ -101,4 +120,26 @@ it('lists who a sheet is shared with, owner first', () => {
     { id: '5', type: 'anyone', role: 'reader' },
   ]).map((p) => `${p.name}: ${p.role}`)).toEqual(['Zed: Owner', 'Anyone with the link: Can view', 'Asha: Can edit', 'new@x.com: Can view'])
   expect(peopleFrom(undefined)).toEqual([])
+})
+
+it('adds an event tab once in a signed-in sheet, and still saves the lead when that fails', async () => {
+  const sent: string[] = []
+  let refuse = true
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} })
+  vi.spyOn(google, 'gfetch').mockImplementation(async (url, init) => {
+    if (init?.method) sent.push(`${url.split('/').pop()!.split('?')[0]} ${String(init.body)}`)
+    if (url.includes(':batchUpdate') && refuse) throw new Error('busy')
+    if (url.includes('fields=sheets.properties')) return Response.json({ sheets: [{ properties: { title: 'Leads', sheetId: 0 } }, { properties: { title: 'Mine' } }] })
+    if (url.includes('1:1')) return Response.json({ values: [HEADERS] })
+    if (url.includes('drive/v3')) return Response.json({ files: [{ id: 'x' }] })
+    return Response.json({})
+  })
+  const s = new GoogleStore()
+  await s.open()
+  const save = (id: string, event: string) => s.saveScan(id, [emptyLead({ id, event, email: id + '@x.example' })])
+  await save('a', 'Expo')
+  refuse = false
+  await save('b', 'Expo'); await save('c', 'Expo'); await save('d', 'Mine')
+  expect(sent.filter((x) => x.includes('addSheet'))).toHaveLength(2) // refused once, then made once
+  expect(sent.filter((x) => x.startsWith('Leads!A1:append'))).toHaveLength(4)
 })

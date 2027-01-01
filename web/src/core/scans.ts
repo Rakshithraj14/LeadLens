@@ -2,18 +2,19 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { Job, JobStatus } from '../app/ctx'
 import { preparePhoto, readQr, readText, toBase64 } from '../lib/image'
 import { AiError, aiErrorText, type AiSettings } from './ai'
+import { queueFor } from './automail'
 import { demoScan } from './demo'
 import { SignInNeeded, signedIn } from './google'
 import { isTemporary } from './later'
-import { emptyLead, newId, type Lead, type Source } from './lead'
+import { emptyLead, newId, type Lead } from './lead'
 import { readAndScore } from './pipeline'
 import type { Profile } from './profile'
 import { qrContact } from './qr'
 import * as queue from './queue'
-import type { LeadStore } from './store'
+import { canQueue, type LeadStore } from './store'
 
 export interface Env {
-  store: LeadStore; google: boolean; demo: boolean; by: string; profile: Profile; ai: AiSettings
+  store: LeadStore; google: boolean; demo: boolean; by: string; profile: Profile; ai: AiSettings; event: string
   setAi(a: AiSettings): void; refresh(): Promise<void>; openLead(id: string): void
 }
 
@@ -70,9 +71,9 @@ export function createScans(env: { current: Env }, setJobs: Dispatch<SetStateAct
     }
   }
 
-  async function take(id: string, file: File, source: Source, by: string, at: number) {
+  async function take(id: string, file: File, by: string, at: number, event: string) {
     try {
-      const rec: queue.Queued = { id, blob: await preparePhoto(file), source, by, at }
+      const rec: queue.Queued = { id, blob: await preparePhoto(file), source: 'photo', by, at, event }
       await keep(rec)
       if (!env.current.demo) await keep({ ...rec, qr: await readQr(file) }) // the full-size photo reads small codes best
       enqueue(id)
@@ -82,7 +83,8 @@ export function createScans(env: { current: Env }, setJobs: Dispatch<SetStateAct
   }
 
   async function read(rec: queue.Queued): Promise<Lead[]> {
-    const { profile, ai } = env.current
+    const { ai } = env.current
+    const profile = { ...env.current.profile, event: rec.event ?? '' }
     const input = { id: rec.id, by: rec.by, at: rec.at, source: rec.source, photo: '', qr: rec.qr ?? (await readQr(rec.blob)) }
     const scoring = () => update(rec.id, { status: 'scoring' })
     const fromText = async () => readAndScore(profile, ai, { ...input, ocr: (await readText(rec.blob)) || '(no text found)' }, undefined, scoring)
@@ -122,7 +124,10 @@ export function createScans(env: { current: Env }, setJobs: Dispatch<SetStateAct
       // Without its photo an unread lead is empty, so keep the scan instead.
       if (photoError && leads.some((l) => l.temp === 'Needs review')) throw photoError
       update(id, { status: 'filing' })
-      const saved = await store.saveScan(id, leads.map((l) => ({ ...l, photo })))
+      // The follow-up email is written now and goes out by itself later, unless the user stops it. Repeat scans of someone keep their first one.
+      const me = rec.by === 'You' ? '' : rec.by
+      const mail = !demo && canQueue(store.sender())
+      const saved = await store.saveScan(id, leads.map((x) => ({ ...x, photo, event: rec.event ?? '' })).map((l) => ({ ...l, auto_mail: mail ? queueFor(l, env.current.profile, me) : '' })))
       if (!demo && !loose.has(id)) await queue.remove(id)
       recs.delete(id); loose.delete(id)
       update(id, { status: 'done', leads: saved.leads, loose: false })
@@ -136,10 +141,10 @@ export function createScans(env: { current: Env }, setJobs: Dispatch<SetStateAct
   }
 
   return {
-    scan(file: File, source: Source) {
-      const id = newId(), at = Date.now(), by = env.current.by
-      add({ id, source, status: 'saving', thumb: URL.createObjectURL(file), startedAt: at })
-      intake = intake.then(() => take(id, file, source, by, at))
+    scan(file: File) {
+      const id = newId(), at = Date.now(), { by, event } = env.current
+      add({ id, source: 'photo', status: 'saving', thumb: URL.createObjectURL(file), startedAt: at })
+      intake = intake.then(() => take(id, file, by, at, event))
     },
     retry: (id: string) => enqueue(id),
     typeIn: (id: string) => enqueue(id, true),

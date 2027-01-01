@@ -2,14 +2,14 @@ import { ArrowLeftIcon, CheckIcon, CopyIcon, EnvelopeSimpleIcon, GoogleLogoIcon,
 import { useState } from 'react'
 import { aiErrorText } from '../core/ai'
 import { waLink } from '../core/lead'
-import { chatLink, gmailLink, mailTo, mailtoLink, type Channel, type MailKind } from '../core/mail'
+import { KINDS, chatLink, gmailLink, mailTo, mailtoLink, type Channel, type MailKind } from '../core/mail'
 import type { Template } from '../core/profile'
 import { Button, Field, LinkButton, Notice, Segmented, since } from '../ui/kit'
 
 /** Write, edit and hand over one email or WhatsApp message. LeadLens never sends it: the user presses Send in their own app. */
-export function MailDraft({ channel, sentOn, onNotSent, kind, setKind, from, to, setTo, draft, setDraft, personalise, onBack, onCopied, onHandedOver }: {
+export function MailDraft({ channel, sentOn, onNotSent, kind, setKind, to, setTo, draft, setDraft, personalise, onBack, onCopied, onHandedOver }: {
   channel: Channel; sentOn: string; onNotSent: () => void
-  kind: MailKind; setKind: (k: MailKind) => void; from: number; to: string; setTo: (v: string) => void
+  kind: MailKind; setKind: (k: MailKind) => void; to: string; setTo: (v: string) => void
   draft: Template; setDraft: (t: Template) => void; personalise: (t: Template) => Promise<Template>; onBack: () => void; onCopied: () => void; onHandedOver: () => void
 }) {
   const chat = channel === 'chat'
@@ -46,7 +46,7 @@ export function MailDraft({ channel, sentOn, onNotSent, kind, setKind, from, to,
         </Notice>
       )}
       <fieldset disabled={busy} className="grid min-w-0 gap-4">
-        <Segmented label="Message version" value={kind} onChange={setKind} options={[{ value: 'thanks', label: 'Thank you' }, { value: 'strong', label: `Strong fit, ${from}+` }]} />
+        <Segmented label="Message version" value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k.kind, label: k.temp }))} />
         {chat
           ? <Field label="To" type="tel" value={to} onChange={(e) => setTo(e.target.value)} hint="Include the country code, like +971." error={to && !waLink(to) ? 'This number is too short for WhatsApp.' : undefined} />
           : <Field label="To" type="email" value={to} onChange={(e) => setTo(e.target.value)} error={to && !mailTo(to) ? 'This does not look like an email address.' : undefined} />}

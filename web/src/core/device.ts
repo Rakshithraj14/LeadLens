@@ -1,4 +1,4 @@
-import type { Lead } from './lead'
+import { emptyLead, type Lead } from './lead'
 import { Profile } from './profile'
 import { RowStore, type Row } from './store'
 
@@ -36,15 +36,18 @@ export class DeviceStore extends RowStore {
 
   async open() {
     void navigator.storage?.persist?.() // ask the browser not to clear the data when space runs low
+    this.profile = await this.readProfile()
+  }
+  async readProfile() {
     const p = Profile.safeParse(await tx('kv', 'readonly', (s) => s.get('profile')))
-    this.profile = p.success ? p.data : null
+    return p.success ? p.data : null
   }
   async saveProfile(p: Profile) {
     await tx('kv', 'readwrite', (s) => s.put(p, 'profile'))
     this.profile = p
   }
   protected async rows(): Promise<Row[]> {
-    return ((await tx<Lead[]>('leads', 'readonly', (s) => s.getAll())) ?? []).map((lead, row) => ({ row, lead }))
+    return ((await tx<Lead[]>('leads', 'readonly', (s) => s.getAll())) ?? []).map((l, row) => ({ row, lead: { ...emptyLead(), ...l } })) // older leads miss newer fields
   }
   protected async append(leads: Lead[]) { await tx('leads', 'readwrite', (s) => { for (const l of leads) s.put(l) }) }
   protected async write(_: Row, l: Lead) { await this.append([l]) }

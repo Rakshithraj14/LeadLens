@@ -1,27 +1,35 @@
-import { parseJSON, waLink, type Lead } from './lead'
+import { lastEvent } from './events'
+import { parseJSON, waLink, type Lead, type Temp } from './lead'
 import type { MailSettings, Profile, Template } from './profile'
 
-export type MailKind = 'thanks' | 'strong'
+export type MailKind = 'strong' | 'warm' | 'thanks'
+/** Which message each kind of lead gets, hottest first. The scores follow `tempOf`. */
+export const KINDS: { kind: MailKind; temp: Extract<Temp, 'Hot' | 'Warm' | 'Cold'>; scores: string }[] = [
+  { kind: 'strong', temp: 'Hot', scores: '75 or more' },
+  { kind: 'warm', temp: 'Warm', scores: '50 to 74' },
+  { kind: 'thanks', temp: 'Cold', scores: 'under 50, or none' },
+]
 export type Channel = 'mail' | 'chat'
 export const templates = (m: MailSettings, c: Channel): Record<MailKind, Template> => (c === 'chat' ? m.chat : m)
 
-/** Leads at or above the chosen score get the strong-fit version. Everyone else, scored or not, gets the thank-you. */
-export const pickMail = (lead: Pick<Lead, 'fit' | 'temp'>, m: MailSettings): MailKind =>
-  lead.temp !== 'Unscored' && lead.temp !== 'Needs review' && lead.fit >= m.from ? 'strong' : 'thanks'
+/** The message that matches the lead's badge. A lead without a score gets the plain thank-you. */
+export const pickMail = (lead: Pick<Lead, 'temp'>): MailKind => KINDS.find((k) => k.temp === lead.temp)?.kind ?? 'thanks'
 
 export const TAGS = ['{name}', '{company}', '{event}', '{my_name}', '{my_company}']
 
 /** Fill a template for one lead. A missing detail is worded around, so no email goes out with a gap in it. */
-export function fillMail(t: Template, lead: Pick<Lead, 'name' | 'company'>, p: Pick<Profile, 'company' | 'event'>, me: string): Template {
+export function fillMail(t: Template, lead: Pick<Lead, 'name' | 'company' | 'event'>, p: Pick<Profile, 'company'>, me: string): Template {
+  const event = lastEvent(lead.event)
   const values: Record<string, string> = {
     '{name}': lead.name || (lead.company ? `${lead.company} team` : 'Sir or Madam'),
     '{company}': lead.company || 'your company',
-    '{event}': p.event, '{my_name}': me, '{my_company}': p.company,
+    '{event}': event, '{my_name}': me, '{my_company}': p.company || 'our company',
   }
   const fill = (s: string) => {
     let x = s
-    if (!p.event) x = x.replace(/ (at|from|during) \{event\}/g, '')
+    if (!event) x = x.replace(/ (at|from|during) \{event\}/g, '')
     if (!me) x = x.replace(/^\{my_name\}\n/gm, '').replace(/\{my_name\} from /g, '')
+    if (!p.company) x = x.replace(/^\{my_company\}$/gm, '').replace(/ from \{my_company\}/g, '')
     return x.replace(/\{\w+\}/g, (tag) => values[tag] ?? tag)
   }
   return { subject: fill(t.subject).replace(/\s+/g, ' ').trim(), body: fill(t.body).trim() }
@@ -29,10 +37,10 @@ export function fillMail(t: Template, lead: Pick<Lead, 'name' | 'company'>, p: P
 
 /** First problem with the email settings in plain words, or ''. */
 export function mailError(m: MailSettings): string {
-  if (!Number.isInteger(m.from) || m.from < 0 || m.from > 100) return 'The score for the strong-fit version must be from 0 to 100.'
-  if ([m.thanks, m.strong].some((t) => !t.subject.trim() || !t.body.trim())) return 'Give both emails a subject and a message.'
-  if ([m.chat.thanks, m.chat.strong].some((t) => !t.body.trim())) return 'Write both WhatsApp messages.'
-  for (const t of [m.thanks, m.strong, m.chat.thanks, m.chat.strong]) {
+  const mails = KINDS.map((k) => m[k.kind]), chats = KINDS.map((k) => m.chat[k.kind])
+  if (mails.some((t) => !t.subject.trim() || !t.body.trim())) return 'Give all three emails a subject and a message.'
+  if (chats.some((t) => !t.body.trim())) return 'Write all three WhatsApp messages.'
+  for (const t of [...mails, ...chats]) {
     const odd = (t.subject + t.body).match(/\{[^{}]*\}/g)?.find((x) => !TAGS.includes(x))
     if (odd) return `${odd} is not a detail LeadLens can fill in. Use ${TAGS.join(', ')}.`
   }
@@ -59,6 +67,6 @@ export function mailFrom(reply: string, channel: Channel = 'mail'): Template {
 
 /** The email that invites a teammate to the shared sheet. `url` opens LeadLens with the sheet filled in. */
 export const inviteMail = (company: string, me: string, url: string): Template => ({
-  subject: `Join ${company} on LeadLens`,
-  body: `Hello,\n\n${me ? `${me} from ${company}` : company} invited you to scan business cards into one shared lead list.\n\n1. Open this link on the phone or computer you will use:\n${url}\n2. Tap Connect sheet.\n3. Add your AI key in Settings, then start scanning.\n\nPlease keep this link private. Anyone who has it can read and change our leads.`,
+  subject: `Join ${company || 'our team'} on LeadLens`,
+  body: `Hello,\n\n${me && company ? `${me} from ${company}` : me || company || 'Our team'} invited you to scan business cards into one shared lead list.\n\n1. Open this link on the phone or computer you will use:\n${url}\n2. Tap Connect sheet.\n3. Add your AI key in Settings, then start scanning.\n\nPlease keep this link private. Anyone who has it can read and change our leads.`,
 })
